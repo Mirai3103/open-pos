@@ -20,6 +20,19 @@ val WITHDRAW_REASONS: List<ReasonOption> = listOf(
 
 val DEFAULT_WITHDRAW_REASON: String = WITHDRAW_REASONS.first().value
 
+const val CANCEL_UNIT_NOTE_MAX_LENGTH = 500
+
+const val CANCEL_UNIT_REASON_OTHER = "OTHER"
+
+val CANCEL_UNIT_REASONS: List<ReasonOption> = listOf(
+    ReasonOption(value = "CUSTOMER_REQUEST", label = "Khách yêu cầu"),
+    ReasonOption(value = "ORDER_ENTRY_ERROR", label = "Lỗi nhập đơn"),
+    ReasonOption(value = "ITEM_UNAVAILABLE", label = "Món không có sẵn"),
+    ReasonOption(value = CANCEL_UNIT_REASON_OTHER, label = "Lý do khác"),
+)
+
+val DEFAULT_CANCEL_UNIT_REASON: String = CANCEL_UNIT_REASONS.first().value
+
 /** Counts Unicode code points of [note] after trimming, matching the server's rune count. */
 fun withdrawNoteLength(note: String): Int {
     val trimmed = note.trim()
@@ -46,5 +59,16 @@ fun canConfirmWithdraw(reason: String, note: String): Boolean {
         reasons = WITHDRAW_REASONS,
         otherValue = WITHDRAW_REASON_OTHER,
         maxLength = WITHDRAW_NOTE_MAX_LENGTH,
+    )
+}
+
+/** Whether cancelling a queued preparation unit can be confirmed with [reason] and [note]. */
+fun canConfirmCancelUnit(reason: String, note: String): Boolean {
+    return canConfirmWithReason(
+        reason = reason,
+        note = note,
+        reasons = CANCEL_UNIT_REASONS,
+        otherValue = CANCEL_UNIT_REASON_OTHER,
+        maxLength = CANCEL_UNIT_NOTE_MAX_LENGTH,
     )
 }

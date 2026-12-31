@@ -506,7 +506,7 @@ private fun OpenPosApp(
                                         PosTopBar(
                                             activeTab = activeTab,
                                             occupiedTableCount = occupiedTableCount,
-                                            pendingCount = saleState.pending.size,
+                                            pendingCount = saleState.pendingCount,
                                             staffName = activeIdentity.displayName,
                                             onSelectTab = onSelectTab,
                                             onLock = onLock,
@@ -596,7 +596,7 @@ private fun OpenPosApp(
                                         PosBottomBar(
                                             activeTab = activeTab,
                                             occupiedTableCount = occupiedTableCount,
-                                            pendingCount = saleState.pending.size,
+                                            pendingCount = saleState.pendingCount,
                                             shiftStatus = shiftTabStatus,
                                             onSelectTab = onSelectTab,
                                         )

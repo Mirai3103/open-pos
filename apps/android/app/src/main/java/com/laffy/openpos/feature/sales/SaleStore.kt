@@ -22,7 +22,6 @@ import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.feature.sales.rules.FollowNoticeData
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PendingFollow
-import com.laffy.openpos.feature.sales.rules.PendingOrder
 import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.ServiceMode
 import com.laffy.openpos.feature.sales.rules.TableSnapshot
@@ -32,7 +31,6 @@ import com.laffy.openpos.feature.sales.rules.isDineIn
 import com.laffy.openpos.feature.sales.rules.mergedSurvivorId
 import com.laffy.openpos.feature.sales.rules.resolveFollowNotice
 import com.laffy.openpos.feature.sales.rules.tableSnapshot
-import com.laffy.openpos.feature.sales.rules.toPendingOrders
 import com.laffy.openpos.feature.sales.session.SessionCommandRun
 import com.laffy.openpos.feature.sales.session.SessionCommandScope
 import com.laffy.openpos.feature.sales.session.SessionRuntime
@@ -58,7 +56,7 @@ data class SaleState(
     val shiftOpen: Boolean? = null,
     val shiftState: String? = null,
     val session: ServiceSession? = null,
-    val pending: List<PendingOrder> = emptyList(),
+    val pendingCount: Int = 0,
     val connected: Boolean = false,
     val busy: Boolean = false,
     @StringRes val notice: Int? = null,
@@ -323,7 +321,9 @@ class SaleStore(
                 val nextTablesLoaded = current.tablesLoaded || results.tables?.isSuccess == true
                 val nextStoreProfile = results.profile?.getOrNull() ?: current.storeProfile
                 val nextSessions = results.sessions?.getOrNull() ?: current.sessions
-                val nextPending = results.sessions?.getOrNull()?.let(::toPendingOrders) ?: current.pending
+                val nextPendingCount = results.sessions?.getOrNull()
+                    ?.let { sessions -> sessions.count { it.id.isNotBlank() } }
+                    ?: current.pendingCount
                 val nextUnassigned = results.sessions?.getOrNull()?.let { unassignedOrders(it, fetchedAtMs) }
                     ?: current.unassigned
                 val nextSession = when {
@@ -354,7 +354,7 @@ class SaleStore(
                     tablesLoaded = nextTablesLoaded,
                     storeProfile = nextStoreProfile,
                     sessions = nextSessions,
-                    pending = nextPending,
+                    pendingCount = nextPendingCount,
                     unassigned = nextUnassigned,
                     session = nextSession,
                     connected = nextConnected,

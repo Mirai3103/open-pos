@@ -77,10 +77,6 @@ fun toPendingOrders(sessions: List<ServiceSession>): List<PendingOrder> {
         }
 }
 
-fun countReadyToClose(orders: List<PendingOrder>): Int {
-    return orders.count { it.phase == PosPhase.READY_TO_CLOSE }
-}
-
 fun minutesSince(createdAt: String, nowMs: Long): Long {
     val atMs = parseInstant(createdAt)?.toEpochMilli() ?: return 0L
     return maxOf(0L, (nowMs - atMs) / MILLIS_PER_MINUTE)

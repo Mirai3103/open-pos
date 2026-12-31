@@ -30,39 +30,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
-import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.Estimate
-import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PreparationUnit
-import com.laffy.openpos.core.network.ServiceSession
-import com.laffy.openpos.core.network.WireStates
-import com.laffy.openpos.feature.sales.SaleState
-import com.laffy.openpos.feature.sales.session.SessionUiState
-import com.laffy.openpos.feature.sales.rules.BillDiscountTarget
-import com.laffy.openpos.feature.sales.rules.CancelAction
-import com.laffy.openpos.feature.sales.rules.CancelSurface
-import com.laffy.openpos.feature.sales.rules.ServiceMode
-import com.laffy.openpos.feature.sales.rules.cancelActionFor
-import com.laffy.openpos.feature.sales.rules.canCollect
-import com.laffy.openpos.feature.sales.rules.canSwitchMode
-import com.laffy.openpos.feature.sales.rules.canWithdrawRound
-import com.laffy.openpos.feature.sales.rules.checkHasDiscounts
-import com.laffy.openpos.feature.sales.rules.deriveDineInStatus
-import com.laffy.openpos.feature.sales.rules.draftSubtotal
-import com.laffy.openpos.feature.sales.rules.isCheckDiscountsLocked
-import com.laffy.openpos.feature.sales.rules.lineWarning
-import com.laffy.openpos.feature.sales.rules.listLiveChecks
-import com.laffy.openpos.feature.sales.rules.planSendToBar
-import com.laffy.openpos.feature.sales.rules.resolveBillDiscountTarget
-import com.laffy.openpos.feature.sales.rules.selectCancellableQueuedUnits
-import com.laffy.openpos.feature.sales.rules.strandedDraftDiscount
-import com.laffy.openpos.feature.sales.rules.summaryDeductions
+import com.laffy.openpos.feature.sales.rules.SessionPanelModel
 import com.laffy.openpos.feature.sales.ui.AllocationLineRow
 import com.laffy.openpos.feature.sales.ui.BillDiscountControlRow
 import com.laffy.openpos.feature.sales.ui.CompactTextAction
 import com.laffy.openpos.feature.sales.ui.DiscountDisplayRows
 import com.laffy.openpos.feature.sales.ui.DraftOrderLineRow
 import com.laffy.openpos.feature.sales.ui.OrderNoteRow
+import com.laffy.openpos.feature.sales.ui.OrderPanelActions
 import com.laffy.openpos.feature.sales.ui.ShiftStatusActionBanner
 import com.laffy.openpos.feature.sales.ui.StrandedDraftDiscountRow
 import com.laffy.openpos.ui.components.PosNoticeBanner
@@ -86,127 +63,38 @@ private enum class DineInPrimaryAction { SEND, COLLECT, CLOSE }
  */
 @Composable
 fun DineInPanel(
-    state: SaleState,
-    session: ServiceSession,
-    sessionUiState: SessionUiState,
-    showInlineNotice: Boolean,
-    onSelectMode: (ServiceMode) -> Unit,
-    onNewOrder: () -> Unit,
-    onChangeTablesClick: () -> Unit,
-    onMergeClick: () -> Unit,
-    onLineClick: (DraftItem) -> Unit,
-    onSetQuantity: (DraftItem, Int) -> Unit,
-    onRemoveLine: (DraftItem) -> Unit,
-    onClearDraftClick: () -> Unit,
-    onSendToBar: () -> Unit,
-    onWithdrawRoundClick: () -> Unit,
-    onCancelUnitClick: (PreparationUnit) -> Unit,
-    onCheckout: () -> Unit,
-    onClose: () -> Unit,
-    onAbandonTableClick: () -> Unit,
-    onBackToFloor: () -> Unit,
-    onDismissNotice: () -> Unit,
+    model: SessionPanelModel.DineIn,
+    actions: OrderPanelActions,
     modifier: Modifier = Modifier,
-    onGoToShift: () -> Unit = {},
-    onEditOrderNoteClick: () -> Unit = {},
-    onEditDraftItemDiscount: (DraftItem) -> Unit = {},
-    onRemoveDraftItemDiscount: (DraftItem) -> Unit = {},
-    onEditCommittedItemDiscount: (committedItemId: String, current: ManualDiscount?) -> Unit = { _, _ -> },
-    onRemoveCommittedItemDiscount: (committedItemId: String) -> Unit = {},
-    onEditBillDiscount: () -> Unit = {},
-    onRemoveBillDiscount: () -> Unit = {},
-    onRemoveStrandedDraftDiscount: () -> Unit = {},
-    discountBusy: Boolean = false,
 ) {
-    val status = deriveDineInStatus(session)
-    val sendPlan = planSendToBar(status)
-    val busy = state.busy || discountBusy
-    val canMutateDraft = state.connected && !busy && state.shiftOpen == true
-    val modeLocked = !canSwitchMode(session)
-
-    val draftItems = if (status.hasEditableDraft) session.draft?.items.orEmpty() else emptyList()
-    val draftEstimate = if (status.hasEditableDraft) session.draft?.estimate else null
-    val estimateByLineId = draftEstimate?.items.orEmpty().associateBy { it.draftItemId }
-    val hasWarningLine = draftItems.any { lineWarning(it) != null }
-
-    val liveChecks = listLiveChecks(session)
-    val unsubmittedAllocationEntries = liveChecks.flatMap { check ->
-        check.allocations.filter { !it.submitted && !it.withdrawn }.map { check to it }
-    }
-    val submittedAllocationEntries = liveChecks.flatMap { check ->
-        check.allocations.filter { it.submitted && !it.withdrawn }.map { check to it }
-    }
-    val cancellableUnits = selectCancellableQueuedUnits(session)
-
-    val showClearDraft = cancelActionFor(session, CancelSurface.DRAFT) == CancelAction.CLEAR_DRAFT
-    val showAbandonTable = cancelActionFor(session, CancelSurface.DINE_IN_PANEL) == CancelAction.ABANDON_TABLE
-    val showWithdrawRound = canWithdrawRound(session, hasSendError = sessionUiState.sendError != null)
-
-    val baseChargeVnd = liveChecks.sumOf { it.baseChargeVnd ?: it.chargeVnd }
-    val totalChargeVnd = liveChecks.sumOf { it.chargeVnd }
-    val totalAppliedVnd = liveChecks.sumOf { it.totalAppliedVnd }
-    val owedVnd = liveChecks.filter { it.state == WireStates.OPEN }.sumOf { it.balanceVnd }
-    val deductions = summaryDeductions(liveChecks)
-    val hasAnyCheckDiscounts = liveChecks.any(::checkHasDiscounts) || deductions.isNotEmpty()
-    val nothingBilledYet = draftItems.isNotEmpty() && baseChargeVnd == 0L && totalAppliedVnd == 0L
-    val addedChargeVnd = draftEstimate?.addedChargeVnd ?: draftSubtotal(draftItems)
-    val strandedDiscount = strandedDraftDiscount(session)
-    val billTarget = resolveBillDiscountTarget(session)
-    val billDiscountCurrent = when (billTarget) {
-        is BillDiscountTarget.CheckTarget -> billTarget.current
-        is BillDiscountTarget.DraftTarget -> billTarget.current
-        BillDiscountTarget.Locked, BillDiscountTarget.None -> null
-    }
-    val showBillDiscountControl = when (billTarget) {
-        is BillDiscountTarget.CheckTarget -> !status.hasMultipleOpenChecks
-        is BillDiscountTarget.DraftTarget -> draftItems.isNotEmpty() || billTarget.current != null
-        BillDiscountTarget.Locked, BillDiscountTarget.None -> false
-    }
-
-    val canSend = canMutateDraft && sendPlan.submit && !(sendPlan.commit && hasWarningLine)
-    val canPay = canMutateDraft && canCollect(status)
-    val canFinish = state.connected && !busy && status.canClose
-    val showCollectBlockedHint =
-        status.openCheck != null && !status.hasMultipleOpenChecks && status.draftItemCount > 0
-
     Column(modifier = modifier.fillMaxHeight()) {
         DineInHeader(
-            session = session,
-            modeLocked = modeLocked,
-            connected = state.connected,
-            busy = busy,
-            onSelectMode = onSelectMode,
-            onNewOrder = onNewOrder,
-            onChangeTables = onChangeTablesClick,
-            onMerge = onMergeClick,
-            showClearDraft = showClearDraft,
-            onClearDraft = onClearDraftClick,
-            showAddOrderNote = session.orderNote.isNullOrBlank(),
-            orderNoteEnabled = canMutateDraft,
-            onEditOrderNoteClick = onEditOrderNoteClick,
+            model = model,
+            actions = actions,
         )
 
         HorizontalDivider()
 
-        if (state.shiftClosing || state.shiftOpen == false) {
+        if (model.shiftBannerVisible) {
             ShiftStatusActionBanner(
-                shiftClosing = state.shiftClosing,
-                onGoToShift = onGoToShift,
+                shiftClosing = model.shiftClosing,
+                onGoToShift = actions.onGoToShift,
                 fullBleed = true,
             )
         }
 
-        if (showInlineNotice && state.notice != null) {
+        val noticeRes = model.inlineNoticeRes
+        if (noticeRes != null) {
             PosNoticeBanner(
-                text = stringResource(state.notice),
+                text = stringResource(noticeRes),
                 tone = PosNoticeTone.Error,
                 fullBleed = true,
-                onDismiss = onDismissNotice,
+                onDismiss = actions.onDismissNotice,
                 dismissContentDescription = stringResource(R.string.sales_dismiss_notice),
             )
         }
 
-        if (status.hasMultipleOpenChecks) {
+        if (model.showMultipleOpenChecksWarning) {
             PosNoticeBanner(
                 text = stringResource(R.string.dine_in_multiple_open_checks),
                 tone = PosNoticeTone.Error,
@@ -215,12 +103,13 @@ fun DineInPanel(
             )
         }
 
-        if (sessionUiState.sendError != null) {
+        val sendErrorRes = model.sendErrorRes
+        if (sendErrorRes != null) {
             SendErrorBanner(
-                message = stringResource(sessionUiState.sendError),
-                showWithdrawButton = showWithdrawRound,
-                withdrawEnabled = state.connected && !busy,
-                onWithdrawClick = onWithdrawRoundClick,
+                message = stringResource(sendErrorRes),
+                showWithdrawButton = model.showWithdrawRound,
+                withdrawEnabled = model.withdrawEnabled,
+                onWithdrawClick = actions.onWithdrawRoundClick,
             )
         }
 
@@ -230,17 +119,17 @@ fun DineInPanel(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            if (!session.orderNote.isNullOrBlank()) {
+            if (!model.orderNote.isNullOrBlank()) {
                 item(key = "order-note") {
                     OrderNoteRow(
-                        note = session.orderNote,
-                        enabled = canMutateDraft,
-                        onEditClick = onEditOrderNoteClick,
+                        note = model.orderNote,
+                        enabled = model.canAct,
+                        onEditClick = actions.onEditOrderNoteClick,
                     )
                 }
             }
 
-            if (!status.canOrder) {
+            if (model.showCannotOrderWarning) {
                 item(key = "cannot-order-warning") {
                     PosNoticeBanner(
                         text = stringResource(R.string.dine_in_send_first_hint),
@@ -254,7 +143,7 @@ fun DineInPanel(
                 }
             }
 
-            if (draftItems.isEmpty() && unsubmittedAllocationEntries.isEmpty()) {
+            if (model.showEmptyRound) {
                 item(key = "empty-draft-round") {
                     Text(
                         text = stringResource(R.string.dine_in_empty_round),
@@ -266,24 +155,24 @@ fun DineInPanel(
                     )
                 }
             } else {
-                items(items = draftItems, key = { "draft-${it.id}" }) { line ->
+                items(items = model.draftItems, key = { "draft-${it.id}" }) { line ->
                     DraftOrderLineRow(
                         line = line,
-                        estimateItem = estimateByLineId[line.id],
-                        canSell = canMutateDraft,
-                        canMutate = canMutateDraft,
-                        onClick = { onLineClick(line) },
-                        onSetQuantity = { qty -> onSetQuantity(line, qty) },
-                        onRemove = { onRemoveLine(line) },
+                        estimateItem = model.estimateByLineId[line.id],
+                        canSell = model.canAct,
+                        canMutate = model.canAct,
+                        onClick = { actions.onLineClick(line) },
+                        onSetQuantity = { qty -> actions.onSetQuantity(line, qty) },
+                        onRemove = { actions.onRemoveLine(line) },
                         showDiscountControls = true,
-                        discountEnabled = canMutateDraft,
-                        onEditDiscount = { onEditDraftItemDiscount(line) },
-                        onRemoveDiscount = { onRemoveDraftItemDiscount(line) },
+                        discountEnabled = model.canAct,
+                        onEditDiscount = { actions.onEditDraftItemDiscount(line) },
+                        onRemoveDiscount = { actions.onRemoveDraftItemDiscount(line) },
                     )
                     HorizontalDivider()
                 }
 
-                if (unsubmittedAllocationEntries.isNotEmpty()) {
+                if (model.unsubmittedAllocationRows.isNotEmpty()) {
                     item(key = "unsubmitted-label") {
                         Text(
                             text = stringResource(R.string.pending_phase_awaiting_submit),
@@ -295,34 +184,28 @@ fun DineInPanel(
                         )
                     }
                     items(
-                        items = unsubmittedAllocationEntries.withIndex().toList(),
-                        key = { (index, pair) -> "unsent-${pair.second.id ?: index}" },
-                    ) { (_, pair) ->
-                        val (check, allocation) = pair
+                        items = model.unsubmittedAllocationRows.withIndex().toList(),
+                        key = { (index, row) -> "unsent-${row.allocation.id ?: index}" },
+                    ) { (_, row) ->
                         AllocationLineRow(
-                            allocation = allocation,
-                            check = check,
+                            allocation = row.allocation,
+                            check = row.check,
                         )
                         HorizontalDivider()
                     }
                 }
             }
 
-            val showDraftEstimateSummary = draftEstimate != null &&
-                draftItems.isNotEmpty() &&
-                (
-                    draftEstimate.discounts.any { it.amountVnd > 0L } ||
-                        (draftEstimate.checkChargeVnd != null && draftEstimate.checkChargeVnd != draftEstimate.addedChargeVnd) ||
-                        !nothingBilledYet
-                    )
-            if (showDraftEstimateSummary) {
-                item(key = "draft-estimate-summary") {
-                    DraftEstimateSummary(estimate = draftEstimate)
+            if (model.showDraftEstimateSummary) {
+                val estimate = model.draftEstimate
+                if (estimate != null) {
+                    item(key = "draft-estimate-summary") {
+                        DraftEstimateSummary(estimate = estimate)
+                    }
                 }
             }
 
-            // Section 2: Đã gửi bếp
-            if (submittedAllocationEntries.isNotEmpty() || status.progress.total > 0 || cancellableUnits.isNotEmpty()) {
+            if (model.showSentSection) {
                 item(key = "section-sent-divider") {
                     HorizontalDivider(modifier = Modifier.padding(top = PosSpacing.sm))
                 }
@@ -348,20 +231,20 @@ fun DineInPanel(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            if (status.progress.total > 0) {
+                            if (model.progress.total > 0) {
                                 Text(
                                     text = stringResource(
                                         R.string.pending_progress,
-                                        status.progress.done,
-                                        status.progress.total,
+                                        model.progress.done,
+                                        model.progress.total,
                                     ),
                                     style = MaterialTheme.typography.monoBodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        if (status.progress.total > 0) {
-                            val fraction = status.progress.done.toFloat() / status.progress.total.toFloat()
+                        if (model.progress.total > 0) {
+                            val fraction = model.progress.done.toFloat() / model.progress.total.toFloat()
                             LinearProgressIndicator(
                                 progress = { fraction },
                                 modifier = Modifier.fillMaxWidth(),
@@ -371,37 +254,35 @@ fun DineInPanel(
                 }
 
                 items(
-                    items = submittedAllocationEntries.withIndex().toList(),
-                    key = { (index, pair) -> "sent-${pair.second.id ?: index}" },
-                ) { (_, pair) ->
-                    val (check, allocation) = pair
+                    items = model.submittedAllocationRows.withIndex().toList(),
+                    key = { (index, row) -> "sent-${row.allocation.id ?: index}" },
+                ) { (_, row) ->
                     AllocationLineRow(
-                        allocation = allocation,
-                        check = check,
-                        showDiscountControls = !isCheckDiscountsLocked(check) &&
-                            !status.hasMultipleOpenChecks,
-                        discountEnabled = canMutateDraft,
+                        allocation = row.allocation,
+                        check = row.check,
+                        showDiscountControls = row.showDiscountControls,
+                        discountEnabled = model.canAct,
                         onEditDiscount = {
-                            allocation.committedItemId?.let { id ->
-                                onEditCommittedItemDiscount(id, allocation.manualDiscount)
+                            row.allocation.committedItemId?.let { id ->
+                                actions.onEditCommittedItemDiscount(id, row.allocation.manualDiscount)
                             }
                         },
                         onRemoveDiscount = {
-                            allocation.committedItemId?.let(onRemoveCommittedItemDiscount)
+                            row.allocation.committedItemId?.let(actions.onRemoveCommittedItemDiscount)
                         },
                     )
                     HorizontalDivider()
                 }
 
-                if (cancellableUnits.isNotEmpty()) {
+                if (model.cancellableUnits.isNotEmpty()) {
                     items(
-                        items = cancellableUnits,
+                        items = model.cancellableUnits,
                         key = { unit -> "cancel-unit-${unit.id}" },
                     ) { unit ->
                         CancellableUnitRow(
                             unit = unit,
-                            enabled = state.connected && !busy,
-                            onCancelClick = { onCancelUnitClick(unit) },
+                            enabled = model.connected && !model.effectiveBusy,
+                            onCancelClick = { actions.onCancelUnitClick(unit) },
                         )
                         HorizontalDivider()
                     }
@@ -420,57 +301,64 @@ fun DineInPanel(
                     .fillMaxWidth()
                     .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
             ) {
+                val strandedDiscount = model.strandedDiscount
                 if (strandedDiscount != null) {
                     StrandedDraftDiscountRow(
                         discount = strandedDiscount,
-                        enabled = canMutateDraft,
-                        onRemove = onRemoveStrandedDraftDiscount,
+                        enabled = model.canAct,
+                        onRemove = actions.onRemoveStrandedDraftDiscount,
                     )
                 }
-                if (showBillDiscountControl) {
+                if (model.billDiscountControl.visible) {
                     BillDiscountControlRow(
-                        current = billDiscountCurrent,
-                        enabled = canMutateDraft,
-                        onEdit = onEditBillDiscount,
-                        onRemove = onRemoveBillDiscount,
+                        current = model.billDiscountControl.current,
+                        enabled = model.billDiscountControl.enabled,
+                        onEdit = actions.onEditBillDiscount,
+                        onRemove = actions.onRemoveBillDiscount,
                     )
                 }
-                if (hasAnyCheckDiscounts) {
+                if (model.hasAnyCheckDiscounts) {
                     PosSummaryRow(
                         label = stringResource(R.string.sales_subtotal_label),
-                        value = formatVnd(baseChargeVnd),
+                        value = formatVnd(model.money.baseChargeVnd),
                         valueStyle = MaterialTheme.typography.monoBodySmall,
                     )
-                    DiscountDisplayRows(lines = deductions)
+                    DiscountDisplayRows(lines = model.money.deductions)
                     PosSummaryRow(
                         label = stringResource(R.string.sales_payable_label),
-                        value = formatVnd(if (totalAppliedVnd > 0L) totalChargeVnd else owedVnd),
+                        value = formatVnd(
+                            if (model.money.totalAppliedVnd > 0L) {
+                                model.money.totalChargeVnd
+                            } else {
+                                model.money.owedVnd
+                            },
+                        ),
                         labelStyle = MaterialTheme.typography.titleMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
                         valueStyle = MaterialTheme.typography.monoHeadlineSmall,
                     )
-                    if (totalAppliedVnd > 0L) {
+                    if (model.showOwedRowInCheckSummary) {
                         PosSummaryRow(
                             label = stringResource(R.string.dine_in_owed_label),
-                            value = formatVnd(owedVnd),
+                            value = formatVnd(model.money.owedVnd),
                             labelStyle = MaterialTheme.typography.titleSmall,
                             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             valueStyle = MaterialTheme.typography.monoTitleSmall,
                         )
                     }
-                } else if (nothingBilledYet) {
+                } else if (model.showExpectedTotal) {
                     PosSummaryRow(
                         label = stringResource(R.string.sales_expected_total_label),
-                        value = formatVnd(addedChargeVnd),
+                        value = formatVnd(model.expectedTotalVnd),
                         labelStyle = MaterialTheme.typography.titleMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
                         valueStyle = MaterialTheme.typography.monoHeadlineSmall,
                         valueColor = PosTheme.status.onSuccessContainer,
                     )
-                } else if (liveChecks.isNotEmpty()) {
+                } else if (model.showOwedSummary) {
                     PosSummaryRow(
                         label = stringResource(R.string.dine_in_owed_label),
-                        value = formatVnd(owedVnd),
+                        value = formatVnd(model.money.owedVnd),
                         labelStyle = MaterialTheme.typography.titleMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
                         valueStyle = MaterialTheme.typography.monoHeadlineSmall,
@@ -478,29 +366,29 @@ fun DineInPanel(
                 }
 
                 DineInActions(
-                    showSend = sendPlan.submit,
-                    canSend = canSend,
-                    sending = state.busy,
-                    showCollect = status.openCheck != null && !status.hasMultipleOpenChecks,
-                    canCollect = canPay,
-                    showCollectBlockedHint = showCollectBlockedHint,
-                    showClose = status.canClose,
-                    canClose = canFinish,
-                    showAbandon = showAbandonTable,
+                    showSend = model.showSend,
+                    canSend = model.canSend,
+                    sending = model.sending,
+                    showCollect = model.showCollect,
+                    canCollect = model.canCollect,
+                    showCollectBlockedHint = model.showCollectBlockedHint,
+                    showClose = model.showClose,
+                    canClose = model.canClose,
+                    showAbandon = model.showAbandonTable,
                     abandonLabel = stringResource(
-                        if (session.tables.isNotEmpty()) {
+                        if (model.abandonUsesTableLabel) {
                             R.string.dine_in_abandon_table
                         } else {
                             R.string.dine_in_abandon_session
                         },
                     ),
-                    abandonEnabled = state.connected && !busy,
-                    backEnabled = !state.busy,
-                    onSendToBar = onSendToBar,
-                    onCheckout = onCheckout,
-                    onClose = onClose,
-                    onAbandonTableClick = onAbandonTableClick,
-                    onBackToFloor = onBackToFloor,
+                    abandonEnabled = model.abandonEnabled,
+                    backEnabled = model.backEnabled,
+                    onSendToBar = actions.onSendToBar,
+                    onCheckout = actions.onCheckout,
+                    onClose = actions.onClose,
+                    onAbandonTableClick = actions.onAbandonTableClick,
+                    onBackToFloor = actions.onBackToFloor,
                 )
             }
         }

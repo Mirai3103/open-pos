@@ -239,7 +239,7 @@ class SaleStoreTest {
         assertNull(store.state.value.shiftOpen)
         assertNull(store.state.value.notice)
         assertFalse(store.state.value.connected)
-        assertTrue(store.state.value.pending.isEmpty())
+        assertEquals(0, store.state.value.pendingCount)
     }
 
     @Test
@@ -297,6 +297,28 @@ class SaleStoreTest {
         assertNull(prefs.activeSessionId)
         assertNull(store.state.value.session)
         assertEquals(R.string.sale_order_gone, store.state.value.notice)
+    }
+
+    @Test
+    fun refreshComputesPendingCountFromNonBlankSessionIdsAndKeepsItOnFailedSessionsRead() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeAppPrefs()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        api.onSessions = {
+            listOf(
+                takeawaySession(id = "s-1"),
+                takeawaySession(id = "s-2"),
+                takeawaySession(id = "   "),
+                takeawaySession(id = "s-3"),
+            )
+        }
+
+        store.refresh(setOf("sales"))
+        assertEquals(3, store.state.value.pendingCount)
+
+        api.onSessions = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
+        store.refresh(setOf("sales"))
+        assertEquals(3, store.state.value.pendingCount)
     }
 
     @Test
