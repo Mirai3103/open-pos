@@ -5,12 +5,12 @@ import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ShiftApi
 import com.laffy.openpos.core.network.ShiftDetail
+import com.laffy.openpos.core.state.RefreshGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.atomic.AtomicLong
 
 data class ShiftDetailState(
     val shiftId: String? = null,
@@ -25,9 +25,9 @@ data class ShiftDetailState(
  * shown while a shift is `OPEN` and `blind_shift_count` is OFF.
  *
  * Kept separate from [ShiftStore] so [ShiftStore] never retains financial figures
- * while a shift is `OPEN`. Guards against out-of-order responses via [epoch] and
- * [refreshGeneration], drops cached data immediately on [clear], and revalidates
- * store features via [onForbidden] if the server returns `403 FORBIDDEN`.
+ * while a shift is `OPEN`. Delegates out-of-order response gating to [RefreshGate],
+ * drops cached data immediately on [clear], and revalidates store features via
+ * [onForbidden] if the server returns `403 FORBIDDEN`.
  */
 class ShiftDetailStore(
     private val api: () -> ShiftApi,
@@ -36,15 +36,13 @@ class ShiftDetailStore(
     private val _state = MutableStateFlow(ShiftDetailState())
     val state: StateFlow<ShiftDetailState> = _state.asStateFlow()
 
-    private val epoch = AtomicLong(0L)
-    private val refreshGeneration = AtomicLong(0L)
+    private val gate = RefreshGate()
 
     suspend fun refresh(shiftId: String) {
-        val epochAtStart = epoch.get()
-        val generation = refreshGeneration.incrementAndGet()
+        val ticket = gate.begin()
 
         _state.update { current ->
-            if (epoch.get() != epochAtStart || refreshGeneration.get() != generation) {
+            if (!gate.isCurrent(ticket)) {
                 return@update current
             }
             val sameShift = current.shiftId == shiftId && current.detail != null
@@ -67,7 +65,7 @@ class ShiftDetailStore(
         val result = try {
             Result.success(api().shiftDetail(shiftId))
         } catch (e: CancellationException) {
-            if (epoch.get() == epochAtStart && refreshGeneration.get() == generation) {
+            if (gate.isCurrent(ticket)) {
                 _state.update { current ->
                     if (current.shiftId != shiftId) {
                         current
@@ -84,8 +82,7 @@ class ShiftDetailStore(
             Result.failure(e)
         }
 
-        if (epoch.get() != epochAtStart) return
-        if (refreshGeneration.get() != generation) return
+        if (!gate.isCurrent(ticket)) return
 
         val fetched = result.getOrNull()
         if (fetched != null) {
@@ -120,8 +117,7 @@ class ShiftDetailStore(
     }
 
     fun clear() {
-        epoch.incrementAndGet()
-        refreshGeneration.incrementAndGet()
+        gate.advanceEpoch()
         _state.value = ShiftDetailState()
     }
 

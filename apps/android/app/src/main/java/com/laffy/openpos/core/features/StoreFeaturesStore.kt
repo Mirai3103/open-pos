@@ -1,12 +1,12 @@
 package com.laffy.openpos.core.features
 
 import com.laffy.openpos.core.network.CatalogStoreApi
-import kotlinx.coroutines.CancellationException
+import com.laffy.openpos.core.state.RefreshGate
+import com.laffy.openpos.core.state.readCatching
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.atomic.AtomicLong
 
 const val FEATURE_KDS = "kds"
 const val FEATURE_BLIND_SHIFT_COUNT = "blind_shift_count"
@@ -40,21 +40,12 @@ class StoreFeaturesStore(
     private val _state = MutableStateFlow(StoreFeaturesState())
     val state: StateFlow<StoreFeaturesState> = _state.asStateFlow()
 
-    private val epoch = AtomicLong(0L)
-    private val refreshGeneration = AtomicLong(0L)
+    private val gate = RefreshGate()
 
     suspend fun refresh() {
-        val epochAtStart = epoch.get()
-        val generation = refreshGeneration.incrementAndGet()
-        val result = try {
-            Result.success(api().features())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Result.failure(e)
-        }
-        if (epoch.get() != epochAtStart) return
-        if (refreshGeneration.get() != generation) return
+        val ticket = gate.begin()
+        val result = readCatching { api().features() }
+        if (!gate.isCurrent(ticket)) return
         val fetched = result.getOrNull() ?: return
         _state.update {
             StoreFeaturesState(
@@ -65,8 +56,7 @@ class StoreFeaturesStore(
     }
 
     fun reset() {
-        epoch.incrementAndGet()
-        refreshGeneration.incrementAndGet()
+        gate.advanceEpoch()
         _state.value = StoreFeaturesState()
     }
 }

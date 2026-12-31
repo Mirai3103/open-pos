@@ -17,6 +17,8 @@ import com.laffy.openpos.core.network.QrObservationResult
 import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ShiftDiscrepancyInput
 import com.laffy.openpos.core.network.WireValues
+import com.laffy.openpos.core.state.CommandGate
+import com.laffy.openpos.core.state.readCatching
 import com.laffy.openpos.feature.shift.rules.CashCountIntent
 import com.laffy.openpos.feature.shift.rules.CashMovementIntent
 import com.laffy.openpos.feature.shift.rules.CashMovementMethod
@@ -32,8 +34,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
 data class ShiftState(
@@ -69,31 +69,27 @@ class ShiftStore(
     private val _state = MutableStateFlow(ShiftState())
     val state: StateFlow<ShiftState> = _state.asStateFlow()
 
-    private val commandInFlight = AtomicBoolean(false)
-    private val commandVersion = AtomicLong(0L)
-    private val epoch = AtomicLong(0L)
-    private val refreshGeneration = AtomicLong(0L)
-    private val deferredRefresh = AtomicBoolean(false)
+    private val gate = CommandGate<Unit> { _, _ -> }
 
     suspend fun refresh() {
-        val generation = refreshGeneration.incrementAndGet()
+        val ticket = gate.beginRefresh()
         while (true) {
             coroutineContext.ensureActive()
-            if (refreshGeneration.get() != generation) return
-            if (commandInFlight.get()) {
-                deferredRefresh.set(true)
+            if (!gate.isLatestRefresh(ticket)) return
+            if (gate.isCommandInFlight()) {
+                gate.deferRefresh(Unit)
                 return
             }
 
-            val epochAtStart = epoch.get()
-            val versionAtStart = commandVersion.get()
+            val epochAtStart = ticket.epoch
+            val versionAtStart = gate.commandVersion()
             val result = readCatching { api().currentShift() }
 
-            if (epoch.get() != epochAtStart) return
-            if (refreshGeneration.get() != generation) return
-            if (commandVersion.get() != versionAtStart) {
-                if (commandInFlight.get()) {
-                    deferredRefresh.set(true)
+            if (!gate.isEpochCurrent(epochAtStart)) return
+            if (!gate.isRefreshCurrent(ticket)) return
+            if (!gate.isCommandVersionCurrent(versionAtStart)) {
+                if (gate.isCommandInFlight()) {
+                    gate.deferRefresh(Unit)
                     return
                 }
                 continue
@@ -138,7 +134,7 @@ class ShiftStore(
             opener = opened.opener,
             reconciliation = null,
         )
-        if (epoch.get() == epochAtStart) {
+        if (gate.isEpochCurrent(epochAtStart)) {
             _state.update { current ->
                 current.copy(
                     shift = redacted,
@@ -185,7 +181,7 @@ class ShiftStore(
                 managerPin = managerPin,
                 requestId = requestId,
             )
-            if (epoch.get() == epochAtStart) {
+            if (gate.isEpochCurrent(epochAtStart)) {
                 val resolvedMethod = result.movement.method.ifBlank { intent.method.name }
                 val noticeRes = if (resolvedMethod == WireValues.MOVEMENT_METHOD_PAY_OUT) {
                     R.string.shift_pay_out_recorded
@@ -206,7 +202,7 @@ class ShiftStore(
         intent = StartReconciliationIntent(shiftId, countedCashVnd),
     ) { client, epochAtStart, requestId ->
         val closingShift = client.startReconciliation(shiftId, countedCashVnd, requestId)
-        if (epoch.get() == epochAtStart) {
+        if (gate.isEpochCurrent(epochAtStart)) {
             _state.update { current ->
                 current.copy(
                     shift = closingShift,
@@ -228,7 +224,7 @@ class ShiftStore(
         intent = CashCountIntent(shiftId, countedCashVnd),
     ) { client, epochAtStart, requestId ->
         val result = client.recordCashCount(shiftId, countedCashVnd, requestId)
-        if (epoch.get() == epochAtStart) {
+        if (gate.isEpochCurrent(epochAtStart)) {
             val currentShift = _state.value.shift
             val reconciliation = currentShift?.reconciliation
             if (currentShift != null && currentShift.id == shiftId && reconciliation != null) {
@@ -266,7 +262,7 @@ class ShiftStore(
             observedRefundedVnd = observedRefundedVnd,
             requestId = requestId,
         )
-        if (epoch.get() == epochAtStart) {
+        if (gate.isEpochCurrent(epochAtStart)) {
             val currentShift = _state.value.shift
             val reconciliation = currentShift?.reconciliation
             if (currentShift != null && currentShift.id == shiftId && reconciliation != null) {
@@ -329,7 +325,7 @@ class ShiftStore(
                 managerPin = managerPin,
                 requestId = requestId,
             )
-            if (epoch.get() == epochAtStart) {
+            if (gate.isEpochCurrent(epochAtStart)) {
                 _state.update { current ->
                     current.copy(
                         shift = null,
@@ -355,9 +351,7 @@ class ShiftStore(
     }
 
     fun reset() {
-        epoch.incrementAndGet()
-        refreshGeneration.incrementAndGet()
-        deferredRefresh.set(false)
+        gate.reset()
         commands.clear(ShiftCommandSlots.openShift)
         commands.clear(ShiftCommandSlots.cashMovement)
         commands.clear(ShiftCommandSlots.startReconciliation)
@@ -395,47 +389,35 @@ class ShiftStore(
         onFailure: suspend (Throwable, Long) -> Unit,
         block: suspend (ShiftApi, Long) -> T,
     ): ShiftCommandResult<T> {
-        if (!commandInFlight.compareAndSet(false, true)) {
-            return ShiftCommandResult.Failure(
-                error = null,
-                messageRes = R.string.error_conflict,
-            )
-        }
-
-        val epochAtStart = epoch.get()
-        commandVersion.incrementAndGet()
-        _state.update { it.copy(busy = true) }
-
-        val outcome: ShiftCommandResult<T>
-        try {
-            outcome = try {
-                ShiftCommandResult.Success(block(api(), epochAtStart))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                if (epoch.get() == epochAtStart) {
-                    onFailure(e, epochAtStart)
+        val run = gate.runCommand(
+            onAcquired = { _state.update { it.copy(busy = true) } },
+            onReleased = { _state.update { it.copy(busy = false) } },
+            block = { epochAtStart ->
+                try {
+                    ShiftCommandResult.Success(block(api(), epochAtStart))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (gate.isEpochCurrent(epochAtStart)) {
+                        onFailure(e, epochAtStart)
+                    }
+                    ShiftCommandResult.Failure(
+                        error = e as? PosApiException,
+                        messageRes = messageRes(e),
+                    )
                 }
-                ShiftCommandResult.Failure(
-                    error = e as? PosApiException,
-                    messageRes = messageRes(e),
-                )
-            }
-        } finally {
-            commandVersion.incrementAndGet()
-            commandInFlight.set(false)
-            _state.update { it.copy(busy = false) }
-        }
-
-        if (deferredRefresh.getAndSet(false)) {
-            refresh()
-        }
-        return outcome
+            },
+            onDeferred = { refresh() },
+        ) ?: return ShiftCommandResult.Failure(
+            error = null,
+            messageRes = R.string.error_conflict,
+        )
+        return run.value
     }
 
     private suspend fun refreshCurrentShiftLocked(epochAtStart: Long) {
         val refreshed = readCatching { api().currentShift() }
-        if (epoch.get() != epochAtStart) return
+        if (!gate.isEpochCurrent(epochAtStart)) return
         if (refreshed.isSuccess) {
             val fetched = refreshed.getOrNull()
             _state.update { current ->
@@ -472,13 +454,5 @@ class ShiftStore(
         } else {
             existing + incoming
         }
-    }
-
-    private suspend fun <T> readCatching(block: suspend () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        Result.failure(e)
     }
 }

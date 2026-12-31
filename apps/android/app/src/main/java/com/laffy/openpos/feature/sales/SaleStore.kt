@@ -19,6 +19,9 @@ import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.StoreProfile
 import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.core.network.WireValues
+import com.laffy.openpos.core.state.CommandGate
+import com.laffy.openpos.core.state.RefreshTicket
+import com.laffy.openpos.core.state.readCatching
 import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.feature.sales.rules.DraftLineEdit
 import com.laffy.openpos.feature.sales.rules.FollowNoticeData
@@ -57,8 +60,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
 private data class StartSessionIntent(val mode: ServiceMode)
@@ -119,15 +120,17 @@ class SaleStore(
     private val _state = MutableStateFlow(SaleState())
     val state: StateFlow<SaleState> = _state.asStateFlow()
 
-    private val commandInFlight = AtomicBoolean(false)
-    private val commandVersion = AtomicLong(0L)
-    private val epoch = AtomicLong(0L)
-    private val refreshGeneration = AtomicLong(0L)
-
-    private val deferredLock = Any()
-    private val deferredTopics = LinkedHashSet<String>()
-    private var deferredIncludeShift = false
-    private var deferredActiveRefresh = false
+    private val gate = CommandGate<DeferredRefresh> { existing, incoming ->
+        val topics = LinkedHashSet<String>()
+        existing?.topics?.let { topics.addAll(it) }
+        topics.addAll(incoming.topics)
+        DeferredRefresh(
+            topics = topics,
+            includeShift = existing?.includeShift == true ||
+                (incoming.includeShift && TOPIC_SHIFT in incoming.topics),
+            activeOnly = existing?.activeOnly == true || incoming.activeOnly,
+        )
+    }
 
     private val followLock = Any()
     private var lastActiveSnapshot: TableSnapshot? = null
@@ -194,9 +197,9 @@ class SaleStore(
      * Preserves any existing cached profile if the network request fails.
      */
     suspend fun refreshStoreProfile() {
-        val epochAtStart = epoch.get()
+        val epochAtStart = gate.epoch()
         val profile = readCatching { api().storeProfile() }.getOrNull() ?: return
-        if (epoch.get() != epochAtStart) return
+        if (!gate.isEpochCurrent(epochAtStart)) return
         _state.update { current ->
             if (current.storeProfile == profile) current else current.copy(storeProfile = profile)
         }
@@ -227,17 +230,17 @@ class SaleStore(
         readActive: Boolean,
         activeOnly: Boolean,
     ) {
-        val generation = refreshGeneration.incrementAndGet()
+        val ticket = gate.beginRefresh()
         while (true) {
             coroutineContext.ensureActive()
-            if (refreshGeneration.get() != generation) return
-            if (commandInFlight.get()) {
-                recordDeferred(topics, includeShift, activeOnly)
+            if (!gate.isLatestRefresh(ticket)) return
+            if (gate.isCommandInFlight()) {
+                deferRefresh(topics, includeShift, activeOnly)
                 return
             }
 
-            val epochAtStart = epoch.get()
-            val versionAtStart = commandVersion.get()
+            val epochAtStart = ticket.epoch
+            val versionAtStart = gate.commandVersion()
             val activeId = if (readActive) currentActiveSessionId() else null
             val client = api()
 
@@ -282,11 +285,11 @@ class SaleStore(
                 )
             }
 
-            if (epoch.get() != epochAtStart) return
-            if (refreshGeneration.get() != generation) return
-            if (commandVersion.get() != versionAtStart) {
-                if (commandInFlight.get()) {
-                    recordDeferred(topics, includeShift, activeOnly)
+            if (!gate.isEpochCurrent(epochAtStart)) return
+            if (!gate.isRefreshCurrent(ticket)) return
+            if (!gate.isCommandVersionCurrent(versionAtStart)) {
+                if (gate.isCommandInFlight()) {
+                    deferRefresh(topics, includeShift, activeOnly)
                     return
                 }
                 continue
@@ -308,7 +311,7 @@ class SaleStore(
                 if (activeResult.isSuccess) {
                     val fetched = activeResult.getOrThrow()
                     if (mergedSurvivorId(fetched) != null) {
-                        followOutcome = followMergedSession(fetched, epochAtStart, generation)
+                        followOutcome = followMergedSession(fetched, epochAtStart, ticket)
                         if (followOutcome == FollowOutcome.Superseded) return
                     } else if (isSessionGone(fetched)) {
                         dropActive = true
@@ -328,7 +331,7 @@ class SaleStore(
                 commands.bindServiceSession(null)
                 clearFollowState()
             }
-            if (refreshGeneration.get() != generation) return
+            if (!gate.isRefreshCurrent(ticket)) return
 
             val fetchedAtMs = nowMs()
             _state.update { current ->
@@ -404,58 +407,55 @@ class SaleStore(
         skipRereadIf: (Throwable) -> Boolean = { false },
         block: suspend (PosApi, Long) -> T,
     ): Pair<Result<T>, Long>? {
-        if (!commandInFlight.compareAndSet(false, true)) {
-            return null
-        }
-        val epochAtStart = epoch.get()
-        commandVersion.incrementAndGet()
-        if (selfClosingSessionId != null) {
-            selfClosedSessionId = selfClosingSessionId
-        }
-        _state.update { it.copy(busy = true) }
-
-        val result: Result<T>
+        var acquired = false
         try {
-            try {
-                result = try {
-                    Result.success(block(api(), epochAtStart))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    Result.failure(e)
-                }
-
-                val error = result.exceptionOrNull()
-                if (
-                    epoch.get() == epochAtStart &&
-                    error != null &&
-                    !skipRereadIf(error) &&
-                    shouldRereadAfterError(error)
-                ) {
-                    val activeId = currentActiveSessionId()
-                    if (activeId != null) {
-                        rereadActiveSessionAfterError(activeId, epochAtStart)
-                    } else if (isOutcomeUnknown(error)) {
-                        _state.update { it.copy(connected = false) }
+            val run = gate.runCommand(
+                onAcquired = {
+                    acquired = true
+                    if (selfClosingSessionId != null) {
+                        selfClosedSessionId = selfClosingSessionId
                     }
-                }
-            } finally {
-                commandVersion.incrementAndGet()
-                commandInFlight.set(false)
-                _state.update { it.copy(busy = false) }
-            }
+                    _state.update { it.copy(busy = true) }
+                },
+                onReleased = {
+                    _state.update { it.copy(busy = false) }
+                },
+                block = { epochAtStart ->
+                    val result = try {
+                        Result.success(block(api(), epochAtStart))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Result.failure(e)
+                    }
 
-            if (epoch.get() == epochAtStart) {
-                val deferred = drainDeferred()
-                if (deferred.topics.isNotEmpty()) {
-                    refresh(deferred.topics, includeShift = deferred.includeShift)
-                } else if (deferred.activeOnly) {
-                    refreshActiveSession()
-                }
-            }
-            return result to epochAtStart
+                    val error = result.exceptionOrNull()
+                    if (
+                        gate.isEpochCurrent(epochAtStart) &&
+                        error != null &&
+                        !skipRereadIf(error) &&
+                        shouldRereadAfterError(error)
+                    ) {
+                        val activeId = currentActiveSessionId()
+                        if (activeId != null) {
+                            rereadActiveSessionAfterError(activeId, epochAtStart)
+                        } else if (isOutcomeUnknown(error)) {
+                            _state.update { it.copy(connected = false) }
+                        }
+                    }
+                    result
+                },
+                onDeferred = { deferred ->
+                    if (deferred.topics.isNotEmpty()) {
+                        refresh(deferred.topics, includeShift = deferred.includeShift)
+                    } else if (deferred.activeOnly) {
+                        refreshActiveSession()
+                    }
+                },
+            ) ?: return null
+            return run.value to run.epoch
         } finally {
-            if (selfClosingSessionId != null && selfClosedSessionId == selfClosingSessionId) {
+            if (acquired && selfClosingSessionId != null && selfClosedSessionId == selfClosingSessionId) {
                 selfClosedSessionId = null
             }
         }
@@ -534,7 +534,7 @@ class SaleStore(
         return runSessionMutation(activeId) { client, epochAtStart ->
             val updated = client.setServiceMode(activeId, modeValue, commands.freshId())
             applyActiveIfMatches(activeId, updated, epochAtStart)
-            if (epoch.get() == epochAtStart && currentActiveSessionId() == activeId && updated.state == WireStates.ACTIVE) {
+            if (gate.isEpochCurrent(epochAtStart) && currentActiveSessionId() == activeId && updated.state == WireStates.ACTIVE) {
                 _state.update { it.copy(preferredMode = mode) }
             }
         }
@@ -565,7 +565,7 @@ class SaleStore(
                     commands.fail(ticket, e)
                     throw e
                 }
-                if (epoch.get() != epochAtStart) return@runCommandWithEpoch false
+                if (!gate.isEpochCurrent(epochAtStart)) return@runCommandWithEpoch false
                 commands.succeed(ticket)
                 prefs.activeSessionId = started.id
                 commands.bindServiceSession(started.id)
@@ -585,7 +585,7 @@ class SaleStore(
             )
         } ?: return false
         val (result, epochAtStart) = outcome
-        if (epoch.get() != epochAtStart) return false
+        if (!gate.isEpochCurrent(epochAtStart)) return false
 
         return if (result.isSuccess) {
             val added = result.getOrDefault(false)
@@ -625,7 +625,7 @@ class SaleStore(
                     false
                 }
             }
-            if (epoch.get() != epochAtStart || currentActiveSessionId() != sessionId) return false
+            if (!gate.isEpochCurrent(epochAtStart) || currentActiveSessionId() != sessionId) return false
 
             val prevItem = _state.value.session
                 ?.takeIf { it.id == sessionId }
@@ -697,7 +697,7 @@ class SaleStore(
         return try {
             val drafted = client.startNewDraft(sessionId, commands.freshId())
             applyActiveIfMatches(sessionId, drafted, epochAtStart)
-            epoch.get() == epochAtStart && currentActiveSessionId() == sessionId
+            gate.isEpochCurrent(epochAtStart) && currentActiveSessionId() == sessionId
         } catch (e: PosApiException) {
             if (e.code != ServerErrorCodes.NEW_ORDER_DRAFT_NOT_AVAILABLE) throw e
             onRereadDone(e)
@@ -761,13 +761,13 @@ class SaleStore(
             ticket = currentTicket
             val updated = client.setOrderNote(sessionId, trimmed, currentTicket.requestId)
             commands.succeed(currentTicket)
-            if (epoch.get() == epochAtStart) {
+            if (gate.isEpochCurrent(epochAtStart)) {
                 applyActiveIfMatches(sessionId, updated, epochAtStart)
             }
             updated
         } ?: return Result.failure(IllegalStateException("Another command is already running"))
         val (result, epochAtStart) = outcome
-        if (epoch.get() != epochAtStart) {
+        if (!gate.isEpochCurrent(epochAtStart)) {
             return Result.failure(CancellationException("Session reset"))
         }
         result.onFailure { error -> ticket?.let { commands.fail(it, error) } }
@@ -811,7 +811,7 @@ class SaleStore(
             client.abandon(sessionId, currentTicket.requestId, reason)
         } ?: return false
         val (result, epochAtStart) = outcome
-        if (epoch.get() != epochAtStart) return false
+        if (!gate.isEpochCurrent(epochAtStart)) return false
 
         return if (result.isSuccess) {
             ticket?.let { commands.succeed(it) }
@@ -839,7 +839,7 @@ class SaleStore(
             client.close(sessionId, currentTicket.requestId)
         } ?: return null
         val (result, epochAtStart) = outcome
-        if (epoch.get() != epochAtStart) return null
+        if (!gate.isEpochCurrent(epochAtStart)) return null
 
         val sale = result.getOrNull()
         if (sale != null) {
@@ -876,13 +876,7 @@ class SaleStore(
 
     /** Clears in-memory sale projections on sign-out without touching `prefs.activeSessionId`. */
     fun clearInMemoryState() {
-        epoch.incrementAndGet()
-        refreshGeneration.incrementAndGet()
-        synchronized(deferredLock) {
-            deferredTopics.clear()
-            deferredIncludeShift = false
-            deferredActiveRefresh = false
-        }
+        gate.reset()
         commands.bindServiceSession(null)
         commands.clearAll()
         clearFollowState()
@@ -895,7 +889,7 @@ class SaleStore(
         block: suspend (PosApi, Long) -> Unit,
     ): Boolean {
         val (result, epochAtStart) = runCommandWithEpoch(block = block) ?: return false
-        if (epoch.get() != epochAtStart) return false
+        if (!gate.isEpochCurrent(epochAtStart)) return false
         return if (result.isSuccess) {
             if (currentActiveSessionId() == sessionId) {
                 _state.update { it.copy(notice = null) }
@@ -912,7 +906,7 @@ class SaleStore(
         session: ServiceSession,
         epochAtStart: Long,
     ) {
-        if (epoch.get() != epochAtStart) return
+        if (!gate.isEpochCurrent(epochAtStart)) return
         if (currentActiveSessionId() != sessionId) return
         if (mergedSurvivorId(session) != null) {
             val outcome = followMergedSession(session, epochAtStart)
@@ -950,7 +944,7 @@ class SaleStore(
     ): ServiceSession? {
         return try {
             val fresh = api().session(activeId)
-            if (epoch.get() != epochAtStart) return null
+            if (!gate.isEpochCurrent(epochAtStart)) return null
             if (currentActiveSessionId() != activeId) return null
             if (mergedSurvivorId(fresh) != null) {
                 when (val outcome = followMergedSession(fresh, epochAtStart)) {
@@ -984,7 +978,7 @@ class SaleStore(
         } catch (e: CancellationException) {
             throw e
         } catch (e: PosApiException) {
-            if (epoch.get() != epochAtStart) return null
+            if (!gate.isEpochCurrent(epochAtStart)) return null
             if (currentActiveSessionId() != activeId) return null
             if (e.statusCode == HTTP_NOT_FOUND) {
                 dropActivePointer(showGoneNotice = selfClosedSessionId != activeId)
@@ -993,7 +987,7 @@ class SaleStore(
             }
             null
         } catch (_: IOException) {
-            if (epoch.get() != epochAtStart) return null
+            if (!gate.isEpochCurrent(epochAtStart)) return null
             _state.update { it.copy(connected = false) }
             null
         }
@@ -1002,7 +996,7 @@ class SaleStore(
     private suspend fun followMergedSession(
         mergedSession: ServiceSession,
         epochAtStart: Long,
-        generation: Long? = null,
+        refreshTicket: RefreshTicket? = null,
     ): FollowOutcome {
         val visited = linkedSetOf(mergedSession.id)
         var current = mergedSession
@@ -1015,8 +1009,8 @@ class SaleStore(
             }
             val follow = advanceFollowPointer(current, intoId)
             val nextResult = readCatching { api().session(intoId) }
-            if (epoch.get() != epochAtStart) return FollowOutcome.Superseded
-            if (generation != null && refreshGeneration.get() != generation) return FollowOutcome.Superseded
+            if (!gate.isEpochCurrent(epochAtStart)) return FollowOutcome.Superseded
+            if (refreshTicket != null && !gate.isRefreshCurrent(refreshTicket)) return FollowOutcome.Superseded
             if (currentActiveSessionId() != intoId) return FollowOutcome.Superseded
 
             if (nextResult.isFailure) {
@@ -1158,35 +1152,14 @@ class SaleStore(
             error.statusCode == HTTP_NOT_FOUND &&
             error.code == ServerErrorCodes.SERVICE_SESSION_NOT_FOUND
 
-    private fun recordDeferred(topics: Set<String>, includeShift: Boolean, activeOnly: Boolean) {
-        synchronized(deferredLock) {
-            if (topics.isNotEmpty()) {
-                deferredTopics.addAll(topics)
-                if (includeShift && TOPIC_SHIFT in topics) {
-                    deferredIncludeShift = true
-                }
-            } else if (activeOnly) {
-                deferredActiveRefresh = true
-            }
-        }
-    }
-
-    private fun drainDeferred(): DeferredRefresh = synchronized(deferredLock) {
-        val topics = deferredTopics.toSet()
-        val includeShift = deferredIncludeShift
-        val activeOnly = deferredActiveRefresh
-        deferredTopics.clear()
-        deferredIncludeShift = false
-        deferredActiveRefresh = false
-        DeferredRefresh(topics = topics, includeShift = includeShift, activeOnly = activeOnly)
-    }
-
-    private suspend fun <T> readCatching(block: suspend () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        Result.failure(e)
+    private fun deferRefresh(topics: Set<String>, includeShift: Boolean, activeOnly: Boolean) {
+        gate.deferRefresh(
+            DeferredRefresh(
+                topics = topics,
+                includeShift = includeShift && TOPIC_SHIFT in topics,
+                activeOnly = activeOnly,
+            ),
+        )
     }
 
     private sealed interface FollowOutcome {

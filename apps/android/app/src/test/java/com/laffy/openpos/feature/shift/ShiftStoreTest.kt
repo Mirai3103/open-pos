@@ -743,7 +743,7 @@ class ShiftStoreTest {
     }
 
     @Test
-    fun deferredRefreshAfterResetStillDrainsWhenOldCommandFinishes() = runTest {
+    fun deferredRefreshAfterResetIsDroppedWhenOldCommandFinishes() = runTest {
         val api = FakePosApi()
         val observed = mutableListOf<CurrentShift?>()
         val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope), onShiftChanged = { observed += it })
@@ -780,13 +780,13 @@ class ShiftStoreTest {
         store.refresh()
         assertEquals(0, refreshCalls)
 
-        // Once the old command finishes, its stale result is ignored and the post-reset refresh drains.
+        // Once the old command finishes, its stale result and deferred refresh are discarded:
+        // the reset epoch guard prevents repopulating state after sign-out.
         releaseCmd.complete(Unit)
         assertTrue(oldCmdJob.await() is ShiftCommandResult.Success)
         assertFalse(store.state.value.busy)
-        assertEquals(1, refreshCalls)
-        assertEquals(postResetShift, store.state.value.shift)
-        assertTrue(store.state.value.loaded)
-        assertEquals(listOf<CurrentShift?>(postResetShift), observed)
+        assertEquals(0, refreshCalls)
+        assertEquals(ShiftState(), store.state.value)
+        assertTrue(observed.isEmpty())
     }
 }
