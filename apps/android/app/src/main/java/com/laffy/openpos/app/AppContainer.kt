@@ -14,10 +14,9 @@ import com.laffy.openpos.core.storage.SharedAppPrefs
 import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.SessionManager
 import com.laffy.openpos.feature.checkout.CheckoutController
-import com.laffy.openpos.feature.dinein.DineInController
-import com.laffy.openpos.feature.discount.ManualDiscountController
 import com.laffy.openpos.feature.pending.PendingOrdersController
 import com.laffy.openpos.feature.sales.SaleStore
+import com.laffy.openpos.feature.sales.session.ServiceSessionCommands
 import com.laffy.openpos.feature.shift.ShiftDetailStore
 import com.laffy.openpos.feature.shift.ShiftStore
 import kotlinx.coroutines.CoroutineScope
@@ -51,16 +50,12 @@ class AppContainer(context: Context) {
         newId = ::newRequestId,
     )
 
+    val sessionCommands: ServiceSessionCommands = ServiceSessionCommands(
+        store = saleStore,
+    )
     val checkoutController: CheckoutController = CheckoutController(
         store = saleStore,
-    )
-
-    val dineInController: DineInController = DineInController(
-        store = saleStore,
-    )
-
-    val manualDiscountController: ManualDiscountController = ManualDiscountController(
-        store = saleStore,
+        sessionCommands = sessionCommands,
     )
 
     val storeFeaturesStore: StoreFeaturesStore = StoreFeaturesStore(
@@ -82,9 +77,9 @@ class AppContainer(context: Context) {
 
     val pendingOrdersController: PendingOrdersController = PendingOrdersController(
         api = ::api,
+        sessionCommands = sessionCommands,
         onRefreshFeatures = storeFeaturesStore::refresh,
         onRefreshSessions = saleStore::refreshTablesAndSessions,
-        onSessionClosed = saleStore::markSessionClosed,
         newId = ::newRequestId,
         scope = scope,
     )
@@ -96,8 +91,7 @@ class AppContainer(context: Context) {
                     saleStore.clearInMemoryState()
                     shiftStore.reset()
                     checkoutController.reset()
-                    dineInController.reset()
-                    manualDiscountController.reset()
+                    sessionCommands.reset()
                     storeFeaturesStore.reset()
                     pendingOrdersController.reset()
                 }

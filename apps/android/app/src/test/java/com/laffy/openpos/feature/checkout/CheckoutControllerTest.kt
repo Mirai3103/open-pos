@@ -17,6 +17,7 @@ import com.laffy.openpos.core.network.VietQrBeneficiary
 import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
+import com.laffy.openpos.feature.sales.session.ServiceSessionCommands
 import com.laffy.openpos.feature.vietqr.PaymentQr
 import com.laffy.openpos.feature.vietqr.buildVietQrPayload
 import com.laffy.openpos.testing.FakePosApi
@@ -183,6 +184,13 @@ private fun submittedSession(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CheckoutControllerTest {
+    private lateinit var sessionCommands: ServiceSessionCommands
+
+    private fun controllerFor(store: SaleStore): CheckoutController {
+        sessionCommands = ServiceSessionCommands(store)
+        return CheckoutController(store = store, sessionCommands = sessionCommands)
+    }
+
     private fun idSequence(): () -> String {
         var n = 0
         return { "id-${++n}" }
@@ -208,7 +216,7 @@ class CheckoutControllerTest {
         val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = mint)
         store.refresh()
         api.calls.clear()
-        val controller = CheckoutController(store = store)
+        val controller = controllerFor(store)
         return Triple(api, store, controller)
     }
 
@@ -232,7 +240,6 @@ class CheckoutControllerTest {
                 totalVnd = 166_000L,
                 tenderedVnd = 0L,
                 qr = PaymentQr.NeedsCommit,
-                working = false,
                 outcomeUnknown = false,
                 message = null,
             ),
@@ -283,7 +290,6 @@ class CheckoutControllerTest {
         val state = controller.state.value as CheckoutState.Collecting
         assertEquals(170_000L, state.totalVnd)
         assertEquals(0L, state.tenderedVnd)
-        assertFalse(state.working)
         assertFalse(state.outcomeUnknown)
         assertEquals(R.string.checkout_total_changed, state.message)
     }
@@ -344,7 +350,6 @@ class CheckoutControllerTest {
 
         val unknown = controller.state.value as CheckoutState.Collecting
         assertTrue(unknown.outcomeUnknown)
-        assertFalse(unknown.working)
         assertEquals(R.string.checkout_unknown_outcome, unknown.message)
 
         controller.confirm()
@@ -421,7 +426,6 @@ class CheckoutControllerTest {
         controller.confirm()
 
         val refused = controller.state.value as CheckoutState.Collecting
-        assertFalse(refused.working)
         assertFalse(refused.outcomeUnknown)
         assertEquals(R.string.error_insufficient_cash_tendered, refused.message)
 
@@ -544,7 +548,7 @@ class CheckoutControllerTest {
         val mint = idSequence()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = mint)
         store.refresh()
-        val controller = CheckoutController(store = store)
+        val controller = controllerFor(store)
         val probeSlot = CommandSlot<String>("test.next-customer")
         val oldProbe = store.commands.request(probeSlot, "intent").requestId
 
@@ -661,7 +665,7 @@ class CheckoutControllerTest {
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = mint)
         store.refresh()
         api.calls.clear()
-        val controller = CheckoutController(store = store)
+        val controller = controllerFor(store)
 
         api.onPayCash = { _, applied, tendered, _ ->
             settledAwaitingSubmitSession(id = "s-1", appliedVnd = applied, tenderedVnd = tendered, changeDueVnd = 34_000L)
@@ -713,7 +717,6 @@ class CheckoutControllerTest {
         controller.confirm()
         val stillUnknown = controller.state.value as CheckoutState.Collecting
         assertTrue(stillUnknown.outcomeUnknown)
-        assertFalse(stillUnknown.working)
         assertEquals(200_000L, stillUnknown.tenderedVnd)
         assertEquals(R.string.checkout_unknown_outcome, stillUnknown.message)
 
@@ -1234,7 +1237,6 @@ class CheckoutControllerTest {
         controller.confirm()
 
         val state = controller.state.value as CheckoutState.Collecting
-        assertFalse(state.working)
         assertFalse(state.outcomeUnknown)
         assertEquals(50_000L, state.totalVnd)
         assertEquals(0L, state.tenderedVnd)
@@ -1270,7 +1272,6 @@ class CheckoutControllerTest {
         controller.confirm()
 
         val state = controller.state.value as CheckoutState.Collecting
-        assertFalse(state.working)
         assertFalse(state.outcomeUnknown)
         assertEquals(60_000L, state.totalVnd)
         assertEquals(0L, state.tenderedVnd)
@@ -1438,7 +1439,6 @@ class CheckoutControllerTest {
         controller.confirm()
 
         val state = controller.state.value as CheckoutState.Collecting
-        assertFalse(state.working)
         assertFalse(state.outcomeUnknown)
         assertEquals(90_000L, state.totalVnd)
         assertEquals(0L, state.tenderedVnd)
@@ -1530,15 +1530,14 @@ class CheckoutControllerTest {
         controller.open(PaymentMethod.CASH)
         controller.confirm()
 
+        assertEquals(70_000L, sessionCommands.uiState.value.zeroConfirm?.amountVnd)
         val pending = controller.state.value as CheckoutState.Collecting
-        assertEquals(70_000L, pending.pendingZeroConfirmVnd)
-        assertFalse(pending.working)
         assertNull(pending.message)
         assertEquals(1, commitCalls.size)
         assertFalse(commitCalls[0].second)
         assertEquals(0, api.calls.count { it.startsWith("submit ") })
 
-        controller.confirmZeroCommit()
+        assertTrue(sessionCommands.confirmZero())
 
         assertEquals(2, commitCalls.size)
         assertNotEquals(commitCalls[0].first, commitCalls[1].first)
@@ -1576,14 +1575,13 @@ class CheckoutControllerTest {
         controller.open(PaymentMethod.MANUAL_QR)
         controller.prepareQr()
 
+        assertEquals(70_000L, sessionCommands.uiState.value.zeroConfirm?.amountVnd)
         val pending = controller.state.value as CheckoutState.Collecting
-        assertEquals(70_000L, pending.pendingZeroConfirmVnd)
-        assertFalse(pending.working)
         assertNull(pending.message)
         assertEquals(1, commitCalls.size)
         assertFalse(commitCalls[0].second)
 
-        controller.confirmZeroCommit()
+        assertTrue(sessionCommands.confirmZero())
 
         assertEquals(2, commitCalls.size)
         assertNotEquals(commitCalls[0].first, commitCalls[1].first)
@@ -1622,15 +1620,15 @@ class CheckoutControllerTest {
         controller.prepareQr()
         controller.confirm()
 
+        assertEquals(70_000L, sessionCommands.uiState.value.zeroConfirm?.amountVnd)
         val stillPending = controller.state.value as CheckoutState.Collecting
-        assertEquals(70_000L, stillPending.pendingZeroConfirmVnd)
         assertEquals(PaymentMethod.CASH, stillPending.method)
         assertEquals(0L, stillPending.tenderedVnd)
         assertEquals(beforeInteractions, api.calls.size)
         assertNotNull(store.state.value.session)
 
-        controller.dismissZeroCommit()
-        assertNull((controller.state.value as CheckoutState.Collecting).pendingZeroConfirmVnd)
+        sessionCommands.dismissZero()
+        assertNull(sessionCommands.uiState.value.zeroConfirm)
 
         controller.close()
         assertEquals(CheckoutState.Closed, controller.state.value)
@@ -1672,13 +1670,13 @@ class CheckoutControllerTest {
 
         controller.open(PaymentMethod.CASH)
         controller.confirm()
-        assertEquals(70_000L, (controller.state.value as CheckoutState.Collecting).pendingZeroConfirmVnd)
+        assertEquals(70_000L, sessionCommands.uiState.value.zeroConfirm?.amountVnd)
 
         store.applySession(draftingSession(totalVnd = 35_000L, draftSubtotalVnd = 70_000L))
         runCurrent()
 
+        assertNull(sessionCommands.uiState.value.zeroConfirm)
         val updated = controller.state.value as CheckoutState.Collecting
-        assertNull(updated.pendingZeroConfirmVnd)
         assertEquals(35_000L, updated.totalVnd)
         assertEquals(R.string.checkout_total_changed, updated.message)
     }
@@ -1687,7 +1685,7 @@ class CheckoutControllerTest {
     fun confirmZeroCommitTransientIoExceptionThenRetryMintsFreshCommitId() = runTest {
         val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
 
-        // Cash path: confirm() -> 409 zero unconfirmed -> confirmZeroCommit() throws IOException -> confirm()
+        // Cash path: confirm() -> 409 zero unconfirmed -> confirmZero() throws IOException -> confirm()
         val (cashApi, _, cashController) = setupReadyStore(backgroundScope, zeroDraft)
         val cashCommitCalls = mutableListOf<Pair<String, Boolean>>()
         cashApi.onSession = { zeroDraft }
@@ -1702,12 +1700,10 @@ class CheckoutControllerTest {
 
         cashController.open(PaymentMethod.CASH)
         cashController.confirm()
-        assertEquals(70_000L, (cashController.state.value as CheckoutState.Collecting).pendingZeroConfirmVnd)
+        assertEquals(70_000L, sessionCommands.uiState.value.zeroConfirm?.amountVnd)
 
-        cashController.confirmZeroCommit()
-        val afterCashIo = cashController.state.value as CheckoutState.Collecting
-        assertNull(afterCashIo.pendingZeroConfirmVnd)
-        assertFalse(afterCashIo.working)
+        assertTrue(sessionCommands.confirmZero())
+        assertNull(sessionCommands.uiState.value.zeroConfirm)
 
         cashController.confirm()
         assertEquals(3, cashCommitCalls.size)
@@ -1717,7 +1713,7 @@ class CheckoutControllerTest {
         assertNotEquals(cashCommitCalls[1].first, cashCommitCalls[2].first)
         assertNotEquals(cashCommitCalls[0].first, cashCommitCalls[1].first)
 
-        // Prepare QR path: prepareQr() -> 409 zero unconfirmed -> confirmZeroCommit() throws IOException -> prepareQr()
+        // Prepare QR path: prepareQr() -> 409 zero unconfirmed -> confirmZero() throws IOException -> prepareQr()
         val (qrApi, _, qrController) = setupReadyStore(backgroundScope, zeroDraft)
         val qrCommitCalls = mutableListOf<Pair<String, Boolean>>()
         qrApi.onSession = { zeroDraft }
@@ -1732,12 +1728,10 @@ class CheckoutControllerTest {
 
         qrController.open(PaymentMethod.MANUAL_QR)
         qrController.prepareQr()
-        assertEquals(70_000L, (qrController.state.value as CheckoutState.Collecting).pendingZeroConfirmVnd)
+        assertEquals(70_000L, sessionCommands.uiState.value.zeroConfirm?.amountVnd)
 
-        qrController.confirmZeroCommit()
-        val afterQrIo = qrController.state.value as CheckoutState.Collecting
-        assertNull(afterQrIo.pendingZeroConfirmVnd)
-        assertFalse(afterQrIo.working)
+        assertTrue(sessionCommands.confirmZero())
+        assertNull(sessionCommands.uiState.value.zeroConfirm)
 
         qrController.prepareQr()
         assertEquals(3, qrCommitCalls.size)
@@ -1780,7 +1774,6 @@ class CheckoutControllerTest {
         val partialState = controller.state.value as CheckoutState.Collecting
         assertEquals(30_000L, partialState.totalVnd)
         assertEquals(0L, partialState.tenderedVnd)
-        assertFalse(partialState.working)
         assertFalse(partialState.outcomeUnknown)
         assertEquals(R.string.checkout_total_changed, partialState.message)
 

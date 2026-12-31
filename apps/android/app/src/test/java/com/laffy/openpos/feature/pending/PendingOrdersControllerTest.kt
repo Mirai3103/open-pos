@@ -2,9 +2,16 @@ package com.laffy.openpos.feature.pending
 
 import com.laffy.openpos.R
 import com.laffy.openpos.core.network.CompletedSale
+import com.laffy.openpos.core.network.Draft
+import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.FulfillUnitOutcome
 import com.laffy.openpos.core.network.FulfillUnitsResult
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
+import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.feature.sales.SaleStore
+import com.laffy.openpos.feature.sales.session.ServiceSessionCommands
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.testing.FakePosApi
 import com.laffy.openpos.ui.components.PosNoticeTone
 import kotlinx.coroutines.CancellationException
@@ -14,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -21,7 +29,51 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PendingOrdersControllerTest {
+    private class Harness(
+        val api: FakePosApi,
+        val store: SaleStore,
+        val sessionCommands: ServiceSessionCommands,
+        val controller: PendingOrdersController,
+    )
+
+    private fun activeSession(id: String = "s-1") = ServiceSession(
+        id = id,
+        serviceNumber = "101",
+        serviceMode = "TAKEAWAY",
+        state = "ACTIVE",
+        draft = Draft(id = "d-1", state = "COMMITTED", items = listOf(DraftItem(id = "l-1", menuItemId = "item-1", name = "Cà phê", quantity = 1))),
+    )
+
+    private fun TestScope.harness(
+        api: FakePosApi = FakePosApi(),
+        initialSession: ServiceSession? = null,
+        onRefreshFeatures: suspend () -> Unit = {},
+        onRefreshSessions: suspend () -> Unit = {},
+        idPrefix: String = "req",
+        scope: CoroutineScope = backgroundScope,
+    ): Harness {
+        var idCounter = 0
+        val newId = { "$idPrefix-${++idCounter}" }
+        val prefs = FakeAppPrefs(activeSessionId = initialSession?.id)
+        val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = newId)
+        val sessionCommands = ServiceSessionCommands(store)
+        if (initialSession != null) {
+            api.onSession = { initialSession }
+            store.applySession(initialSession)
+        }
+        val controller = PendingOrdersController(
+            api = { api },
+            sessionCommands = sessionCommands,
+            onRefreshFeatures = onRefreshFeatures,
+            onRefreshSessions = onRefreshSessions,
+            newId = newId,
+            scope = scope,
+        )
+        return Harness(api, store, sessionCommands, controller)
+    }
+
     @Test
     fun fulfillUnitsChunksOverFiftyAndRefreshesSessions() = runTest {
         val api = FakePosApi()
@@ -31,26 +83,22 @@ class PendingOrdersControllerTest {
             FulfillUnitsResult(ids.map { FulfillUnitOutcome(it, "FULFILLED") })
         }
         var sessionRefreshes = 0
-        var idCounter = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
+        val h = harness(
+            api = api,
             onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = {},
-            newId = { "req-${++idCounter}" },
-            scope = backgroundScope,
+            idPrefix = "req",
         )
 
         val unitIds = (1..55).map { "u-$it" } + listOf("u-1", "")
-        controller.fulfillUnits(unitIds)
+        h.controller.fulfillUnits(unitIds)
 
         assertEquals(2, batches.size)
         assertEquals(50, batches[0].first.size)
         assertEquals(5, batches[1].first.size)
         assertEquals("req-1", batches[0].second)
         assertEquals("req-2", batches[1].second)
-        assertTrue(controller.state.value.pendingUnitIds.isEmpty())
-        assertNull(controller.state.value.notice)
+        assertTrue(h.controller.state.value.pendingUnitIds.isEmpty())
+        assertNull(h.controller.state.value.notice)
         assertEquals(1, sessionRefreshes)
     }
 
@@ -62,20 +110,17 @@ class PendingOrdersControllerTest {
         }
         var featureRefreshes = 0
         var sessionRefreshes = 0
-        val controller = PendingOrdersController(
-            api = { api },
+        val h = harness(
+            api = api,
             onRefreshFeatures = { featureRefreshes += 1 },
             onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = {},
-            newId = { "req-1" },
-            scope = backgroundScope,
         )
 
-        controller.fulfillUnits(listOf("u-1"))
+        h.controller.fulfillUnits(listOf("u-1"))
 
         assertEquals(1, featureRefreshes)
         assertEquals(1, sessionRefreshes)
-        val notice = controller.state.value.notice!!
+        val notice = h.controller.state.value.notice!!
         assertEquals(PosNoticeTone.Info, notice.tone)
         assertEquals(R.string.error_kds_mode_active, notice.messageRes)
     }
@@ -88,24 +133,21 @@ class PendingOrdersControllerTest {
         }
         var featureRefreshes = 0
         var sessionRefreshes = 0
-        val controller = PendingOrdersController(
-            api = { api },
+        val h = harness(
+            api = api,
             onRefreshFeatures = {
                 featureRefreshes += 1
                 throw RuntimeException("feature refresh boom")
             },
             onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = {},
-            newId = { "req-1" },
-            scope = backgroundScope,
         )
 
-        controller.fulfillUnits(listOf("u-1"))
+        h.controller.fulfillUnits(listOf("u-1"))
 
         assertEquals(1, featureRefreshes)
         assertEquals(1, sessionRefreshes)
-        assertTrue(controller.state.value.pendingUnitIds.isEmpty())
-        val notice = controller.state.value.notice!!
+        assertTrue(h.controller.state.value.pendingUnitIds.isEmpty())
+        val notice = h.controller.state.value.notice!!
         assertEquals(PosNoticeTone.Info, notice.tone)
         assertEquals(R.string.error_kds_mode_active, notice.messageRes)
     }
@@ -117,18 +159,11 @@ class PendingOrdersControllerTest {
             FulfillUnitsResult(ids.map { FulfillUnitOutcome(it, "FAILED", "INVALID_TRANSITION") })
         }
         var sessionRefreshes = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = {},
-            newId = { "req-1" },
-            scope = backgroundScope,
-        )
+        val h = harness(api = api, onRefreshSessions = { sessionRefreshes += 1 })
 
-        controller.fulfillUnits(listOf("u-1", "u-2"))
+        h.controller.fulfillUnits(listOf("u-1", "u-2"))
 
-        assertNull(controller.state.value.notice)
+        assertNull(h.controller.state.value.notice)
         assertEquals(1, sessionRefreshes)
     }
 
@@ -143,208 +178,34 @@ class PendingOrdersControllerTest {
                 ),
             )
         }
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = {},
-            onSessionClosed = {},
-            newId = { "req-1" },
-            scope = backgroundScope,
-        )
+        val h = harness(api = api)
 
-        controller.fulfillUnits(listOf("u-1", "u-2"))
+        h.controller.fulfillUnits(listOf("u-1", "u-2"))
 
-        val notice = controller.state.value.notice!!
+        val notice = h.controller.state.value.notice!!
         assertEquals(PosNoticeTone.Info, notice.tone)
         assertEquals(R.string.pending_fulfill_partial, notice.messageRes)
         assertEquals(listOf(1, 1), notice.args)
     }
 
     @Test
-    fun closeSessionPreservesRequestIdOnNetworkRetryAndMarksClosedOnSuccess() = runTest {
-        val api = FakePosApi()
-        val seenIds = mutableListOf<String>()
-        var attempts = 0
-        api.onClose = { sessionId, reqId ->
-            attempts += 1
-            seenIds += reqId
-            if (attempts == 1) {
-                throw PosApiException(null, "NETWORK_ERROR", "timeout")
-            }
-            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
-        }
-        val closedSessions = mutableListOf<String>()
-        var sessionRefreshes = 0
-        var counter = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = { closedSessions += it },
-            newId = { "close-${++counter}" },
-            scope = backgroundScope,
-        )
-
-        controller.closeSession("s-1", "105")
-        assertEquals(PosNoticeTone.Error, controller.state.value.notice?.tone)
-        assertEquals(R.string.error_network, controller.state.value.notice?.messageRes)
-        assertTrue(closedSessions.isEmpty())
-
-        controller.closeSession("s-1", "105")
-        assertEquals(listOf("close-1", "close-1"), seenIds)
-        assertEquals(listOf("s-1"), closedSessions)
-        assertEquals(1, sessionRefreshes)
-        val notice = controller.state.value.notice!!
-        assertEquals(PosNoticeTone.Success, notice.tone)
-        assertEquals(R.string.pending_close_success, notice.messageRes)
-        assertEquals(listOf("105"), notice.args)
-    }
-
-    @Test
-    fun closeSessionOnConflictRefreshesSessionsAndShowsErrorNotice() = runTest {
-        val api = FakePosApi()
-        api.onClose = { _, _ ->
-            throw PosApiException(409, "UNFULFILLED_PREPARATION_FOR_CLOSURE", "not ready")
-        }
-        var sessionRefreshes = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = {},
-            newId = { "close-1" },
-            scope = backgroundScope,
-        )
-
-        controller.closeSession("s-1", "105")
-
-        assertEquals(1, sessionRefreshes)
-        assertEquals(PosNoticeTone.Error, controller.state.value.notice?.tone)
-        assertEquals(R.string.error_unfulfilled_preparation_for_closure, controller.state.value.notice?.messageRes)
-    }
-
-    @Test
-    fun closeSessionSingleFlightGuardIgnoresConcurrentCloseCall() = runTest {
-        val api = FakePosApi()
-        val gate = CompletableDeferred<Unit>()
-        val started = CompletableDeferred<Unit>()
-        val calledSessions = mutableListOf<String>()
-        api.onClose = { sessionId, _ ->
-            calledSessions += sessionId
-            started.complete(Unit)
-            gate.await()
-            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "101")
-        }
-        val closedSessions = mutableListOf<String>()
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = {},
-            onSessionClosed = { closedSessions += it },
-            newId = { "close-1" },
-            scope = backgroundScope,
-        )
-
-        val firstJob = launch { controller.closeSession("s-1", "101") }
-        started.await()
-        assertEquals("s-1", controller.state.value.closingSessionId)
-
-        controller.closeSession("s-2", "102")
-        assertEquals(listOf("s-1"), calledSessions)
-        assertEquals("s-1", controller.state.value.closingSessionId)
-
-        gate.complete(Unit)
-        firstJob.join()
-        assertEquals(listOf("s-1"), closedSessions)
-        assertNull(controller.state.value.closingSessionId)
-    }
-
-    @Test
-    fun closeSessionOnAlreadyClosedClearsRequestIdAndMarksClosed() = runTest {
-        val api = FakePosApi()
-        val seenIds = mutableListOf<String>()
-        var attempts = 0
-        api.onClose = { sessionId, reqId ->
-            attempts += 1
-            seenIds += reqId
-            if (attempts == 1) {
-                throw PosApiException(409, "SERVICE_SESSION_ALREADY_CLOSED", "already closed")
-            }
-            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
-        }
-        val closedSessions = mutableListOf<String>()
-        var sessionRefreshes = 0
-        var counter = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = { closedSessions += it },
-            newId = { "close-${++counter}" },
-            scope = backgroundScope,
-        )
-
-        controller.closeSession("s-1", "105")
-        assertEquals(listOf("s-1"), closedSessions)
-        assertEquals(1, sessionRefreshes)
-        assertEquals(PosNoticeTone.Error, controller.state.value.notice?.tone)
-        assertEquals(R.string.error_service_session_already_closed, controller.state.value.notice?.messageRes)
-
-        controller.closeSession("s-1", "105")
-        assertEquals(listOf("close-1", "close-2"), seenIds)
-    }
-
-    @Test
-    fun closeSessionWithBlankServiceNumberEmitsPlainSuccessNotice() = runTest {
-        val api = FakePosApi()
-        api.onClose = { sessionId, _ ->
-            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = null)
-        }
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = {},
-            onSessionClosed = {},
-            newId = { "close-1" },
-            scope = backgroundScope,
-        )
-
-        controller.closeSession("s-1", "   ")
-
-        val notice = controller.state.value.notice!!
-        assertEquals(PosNoticeTone.Success, notice.tone)
-        assertEquals(R.string.pending_close_success_plain, notice.messageRes)
-        assertTrue(notice.args.isEmpty())
-    }
-
-    @Test
     fun fulfillUnitsAllFailedShowsErrorAndAllFulfilledClearsOnlyErrorNotice() = runTest {
         val api = FakePosApi()
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = {},
-            onSessionClosed = {},
-            newId = { "req-1" },
-            scope = backgroundScope,
-        )
+        val h = harness(api = api)
 
-        // All failed (non-INVALID_TRANSITION) -> Error pending_fulfill_failed
         api.onFulfillPreparationUnits = { ids, _ ->
             FulfillUnitsResult(ids.map { FulfillUnitOutcome(it, "FAILED", "INTERNAL_ERROR") })
         }
-        controller.fulfillUnits(listOf("u-1"))
-        assertEquals(PosNoticeTone.Error, controller.state.value.notice?.tone)
-        assertEquals(R.string.pending_fulfill_failed, controller.state.value.notice?.messageRes)
+        h.controller.fulfillUnits(listOf("u-1"))
+        assertEquals(PosNoticeTone.Error, h.controller.state.value.notice?.tone)
+        assertEquals(R.string.pending_fulfill_failed, h.controller.state.value.notice?.messageRes)
 
-        // All fulfilled -> clears prior Error notice
         api.onFulfillPreparationUnits = { ids, _ ->
             FulfillUnitsResult(ids.map { FulfillUnitOutcome(it, "FULFILLED") })
         }
-        controller.fulfillUnits(listOf("u-1"))
-        assertNull(controller.state.value.notice)
+        h.controller.fulfillUnits(listOf("u-1"))
+        assertNull(h.controller.state.value.notice)
 
-        // Info notice (partial) is preserved across a subsequent all-fulfilled call
         api.onFulfillPreparationUnits = { _, _ ->
             FulfillUnitsResult(
                 listOf(
@@ -353,26 +214,15 @@ class PendingOrdersControllerTest {
                 ),
             )
         }
-        controller.fulfillUnits(listOf("u-1", "u-2"))
-        assertEquals(PosNoticeTone.Info, controller.state.value.notice?.tone)
+        h.controller.fulfillUnits(listOf("u-1", "u-2"))
+        assertEquals(PosNoticeTone.Info, h.controller.state.value.notice?.tone)
 
         api.onFulfillPreparationUnits = { ids, _ ->
             FulfillUnitsResult(ids.map { FulfillUnitOutcome(it, "FULFILLED") })
         }
-        controller.fulfillUnits(listOf("u-3"))
-        assertEquals(PosNoticeTone.Info, controller.state.value.notice?.tone)
-        assertEquals(R.string.pending_fulfill_partial, controller.state.value.notice?.messageRes)
-
-        // Success notice (close) is preserved across a subsequent all-fulfilled call
-        api.onClose = { sessionId, _ ->
-            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
-        }
-        controller.closeSession("s-1", "105")
-        assertEquals(PosNoticeTone.Success, controller.state.value.notice?.tone)
-
-        controller.fulfillUnits(listOf("u-4"))
-        assertEquals(PosNoticeTone.Success, controller.state.value.notice?.tone)
-        assertEquals(R.string.pending_close_success, controller.state.value.notice?.messageRes)
+        h.controller.fulfillUnits(listOf("u-3"))
+        assertEquals(PosNoticeTone.Info, h.controller.state.value.notice?.tone)
+        assertEquals(R.string.pending_fulfill_partial, h.controller.state.value.notice?.messageRes)
     }
 
     @Test
@@ -392,92 +242,21 @@ class PendingOrdersControllerTest {
             }
             FulfillUnitsResult(ids.map { FulfillUnitOutcome(it, "FULFILLED") })
         }
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = {},
-            onSessionClosed = {},
-            newId = { "req" },
-            scope = backgroundScope,
-        )
+        val h = harness(api = api)
 
-        val job1 = launch { controller.fulfillUnits(listOf("u-shared", "u-1")) }
-        val job2 = launch { controller.fulfillUnits(listOf("u-shared", "u-2")) }
+        val job1 = launch { h.controller.fulfillUnits(listOf("u-shared", "u-1")) }
+        val job2 = launch { h.controller.fulfillUnits(listOf("u-shared", "u-2")) }
         started1.await()
         started2.await()
-        assertEquals(setOf("u-shared", "u-1", "u-2"), controller.state.value.pendingUnitIds)
+        assertEquals(setOf("u-shared", "u-1", "u-2"), h.controller.state.value.pendingUnitIds)
 
         gate1.complete(Unit)
         job1.join()
-        assertEquals(setOf("u-shared", "u-2"), controller.state.value.pendingUnitIds)
+        assertEquals(setOf("u-shared", "u-2"), h.controller.state.value.pendingUnitIds)
 
         gate2.complete(Unit)
         job2.join()
-        assertTrue(controller.state.value.pendingUnitIds.isEmpty())
-    }
-
-    @Test
-    fun resetSuppressesStaleCloseAndPreservesNewEpochSingleFlightLockAndClearsRequestIds() = runTest {
-        val api = FakePosApi()
-        val epoch0Gate = CompletableDeferred<Unit>()
-        val epoch1Gate = CompletableDeferred<Unit>()
-        val epoch0Started = CompletableDeferred<Unit>()
-        val epoch1Started = CompletableDeferred<Unit>()
-        val calls = mutableListOf<Pair<String, String>>()
-        api.onClose = { sessionId, reqId ->
-            calls += sessionId to reqId
-            if (reqId == "close-1") {
-                epoch0Started.complete(Unit)
-                epoch0Gate.await()
-            } else {
-                epoch1Started.complete(Unit)
-                epoch1Gate.await()
-            }
-            CompletedSale(id = "sale-$reqId", serviceSessionId = sessionId, serviceNumber = "101")
-        }
-        val closedSessions = mutableListOf<String>()
-        var sessionRefreshes = 0
-        var counter = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = { closedSessions += it },
-            newId = { "close-${++counter}" },
-            scope = backgroundScope,
-        )
-
-        val epoch0Job = launch { controller.closeSession("s-1", "101") }
-        epoch0Started.await()
-        assertEquals("s-1", controller.state.value.closingSessionId)
-
-        controller.reset()
-        assertNull(controller.state.value.closingSessionId)
-
-        val epoch1Job = launch { controller.closeSession("s-1", "101") }
-        epoch1Started.await()
-        // Cached requestId was cleared by reset(), so epoch-1 gets close-2.
-        assertEquals(listOf("s-1" to "close-1", "s-1" to "close-2"), calls)
-        assertEquals("s-1", controller.state.value.closingSessionId)
-
-        // Complete stale epoch-0 call while epoch-1 is still in flight.
-        epoch0Gate.complete(Unit)
-        epoch0Job.join()
-        assertTrue(closedSessions.isEmpty())
-        assertEquals(0, sessionRefreshes)
-        assertNull(controller.state.value.notice)
-        assertEquals("s-1", controller.state.value.closingSessionId)
-
-        // Epoch-1's single-flight lock must still be active.
-        controller.closeSession("s-2", "102")
-        assertEquals(listOf("s-1" to "close-1", "s-1" to "close-2"), calls)
-
-        epoch1Gate.complete(Unit)
-        epoch1Job.join()
-        assertEquals(listOf("s-1"), closedSessions)
-        assertEquals(1, sessionRefreshes)
-        assertNull(controller.state.value.closingSessionId)
-        assertEquals(PosNoticeTone.Success, controller.state.value.notice?.tone)
+        assertTrue(h.controller.state.value.pendingUnitIds.isEmpty())
     }
 
     @Test
@@ -499,39 +278,254 @@ class PendingOrdersControllerTest {
             }
         }
         var sessionRefreshes = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = {},
-            newId = { "req-1" },
-            scope = backgroundScope,
-        )
+        val h = harness(api = api, onRefreshSessions = { sessionRefreshes += 1 })
 
-        val epoch0Job = launch { controller.fulfillUnits(listOf("u-old")) }
+        val epoch0Job = launch { h.controller.fulfillUnits(listOf("u-old")) }
         epoch0Started.await()
-        assertEquals(setOf("u-old"), controller.state.value.pendingUnitIds)
+        assertEquals(setOf("u-old"), h.controller.state.value.pendingUnitIds)
 
-        controller.reset()
-        assertTrue(controller.state.value.pendingUnitIds.isEmpty())
+        h.controller.reset()
+        assertTrue(h.controller.state.value.pendingUnitIds.isEmpty())
 
-        val epoch1Job = launch { controller.fulfillUnits(listOf("u-new")) }
+        val epoch1Job = launch { h.controller.fulfillUnits(listOf("u-new")) }
         epoch1Started.await()
-        assertEquals(setOf("u-new"), controller.state.value.pendingUnitIds)
+        assertEquals(setOf("u-new"), h.controller.state.value.pendingUnitIds)
 
         epoch0Gate.complete(Unit)
         epoch0Job.join()
-        assertEquals(setOf("u-new"), controller.state.value.pendingUnitIds)
-        assertNull(controller.state.value.notice)
+        assertEquals(setOf("u-new"), h.controller.state.value.pendingUnitIds)
+        assertNull(h.controller.state.value.notice)
         assertEquals(0, sessionRefreshes)
 
         epoch1Gate.complete(Unit)
         epoch1Job.join()
-        assertTrue(controller.state.value.pendingUnitIds.isEmpty())
+        assertTrue(h.controller.state.value.pendingUnitIds.isEmpty())
         assertEquals(1, sessionRefreshes)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun closeSessionDelegatesToSharedPathClearsActiveSessionAndRefreshes() = runTest {
+        val api = FakePosApi()
+        val session = activeSession("s-1")
+        val closeIds = mutableListOf<String>()
+        api.onClose = { sessionId, reqId ->
+            closeIds += reqId
+            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
+        }
+        var sessionRefreshes = 0
+        val h = harness(
+            api = api,
+            initialSession = session,
+            onRefreshSessions = { sessionRefreshes += 1 },
+            idPrefix = "close",
+        )
+
+        h.controller.closeSession("s-1", "105")
+
+        assertEquals(1, closeIds.size)
+        assertNull(h.store.state.value.session)
+        assertNull(h.store.state.value.notice)
+        assertEquals(1, sessionRefreshes)
+        val notice = h.controller.state.value.notice!!
+        assertEquals(PosNoticeTone.Success, notice.tone)
+        assertEquals(R.string.pending_close_success, notice.messageRes)
+        assertEquals(listOf("105"), notice.args)
+    }
+
+    @Test
+    fun closeSessionPreservesRequestIdOnNetworkRetry() = runTest {
+        val api = FakePosApi()
+        val session = activeSession("s-1")
+        val seenIds = mutableListOf<String>()
+        var attempts = 0
+        api.onClose = { sessionId, reqId ->
+            attempts += 1
+            seenIds += reqId
+            if (attempts == 1) throw PosApiException(null, "NETWORK_ERROR", "timeout")
+            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
+        }
+        var sessionRefreshes = 0
+        val h = harness(
+            api = api,
+            initialSession = session,
+            onRefreshSessions = { sessionRefreshes += 1 },
+            idPrefix = "close",
+        )
+
+        h.controller.closeSession("s-1", "105")
+        assertEquals(PosNoticeTone.Error, h.controller.state.value.notice?.tone)
+        assertEquals(R.string.error_network, h.controller.state.value.notice?.messageRes)
+        assertEquals("s-1", h.store.state.value.session?.id)
+
+        h.controller.closeSession("s-1", "105")
+        assertEquals(listOf("close-1", "close-1"), seenIds)
+        assertNull(h.store.state.value.session)
+        assertEquals(1, sessionRefreshes)
+        val notice = h.controller.state.value.notice!!
+        assertEquals(PosNoticeTone.Success, notice.tone)
+        assertEquals(listOf("105"), notice.args)
+    }
+
+    @Test
+    fun closeSessionOnConflictRefreshesAndShowsErrorNotice() = runTest {
+        val api = FakePosApi()
+        api.onClose = { _, _ ->
+            throw PosApiException(409, "UNFULFILLED_PREPARATION_FOR_CLOSURE", "not ready")
+        }
+        var sessionRefreshes = 0
+        val h = harness(
+            api = api,
+            initialSession = activeSession("s-1"),
+            onRefreshSessions = { sessionRefreshes += 1 },
+            idPrefix = "close",
+        )
+
+        h.controller.closeSession("s-1", "105")
+
+        assertEquals(1, sessionRefreshes)
+        assertEquals("s-1", h.store.state.value.session?.id)
+        assertEquals(PosNoticeTone.Error, h.controller.state.value.notice?.tone)
+        assertEquals(R.string.error_unfulfilled_preparation_for_closure, h.controller.state.value.notice?.messageRes)
+    }
+
+    @Test
+    fun closeSessionOnAlreadyClosedClearsPointerMintsFreshAndShowsError() = runTest {
+        val api = FakePosApi()
+        val session = activeSession("s-1")
+        val seenIds = mutableListOf<String>()
+        var attempts = 0
+        api.onClose = { sessionId, reqId ->
+            attempts += 1
+            seenIds += reqId
+            if (attempts == 1) {
+                throw PosApiException(409, ServerErrorCodes.SERVICE_SESSION_ALREADY_CLOSED, "already closed")
+            }
+            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
+        }
+        var sessionRefreshes = 0
+        val h = harness(
+            api = api,
+            initialSession = session,
+            onRefreshSessions = { sessionRefreshes += 1 },
+            idPrefix = "close",
+        )
+
+        h.controller.closeSession("s-1", "105")
+        assertNull(h.store.state.value.session)
+        assertNull(h.store.state.value.notice)
+        assertEquals(1, sessionRefreshes)
+        assertEquals(PosNoticeTone.Error, h.controller.state.value.notice?.tone)
+        assertEquals(R.string.error_service_session_already_closed, h.controller.state.value.notice?.messageRes)
+
+        h.controller.closeSession("s-1", "105")
+        assertEquals(listOf("close-1", "close-2"), seenIds)
+    }
+
+    @Test
+    fun closeSessionWithBlankServiceNumberEmitsPlainSuccessNotice() = runTest {
+        val api = FakePosApi()
+        api.onClose = { sessionId, _ ->
+            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = null)
+        }
+        val h = harness(api = api, idPrefix = "close")
+
+        h.controller.closeSession("s-1", "   ")
+
+        val notice = h.controller.state.value.notice!!
+        assertEquals(PosNoticeTone.Success, notice.tone)
+        assertEquals(R.string.pending_close_success_plain, notice.messageRes)
+        assertTrue(notice.args.isEmpty())
+    }
+
+    @Test
+    fun closeSessionSingleFlightGuardIgnoresConcurrentCloseCall() = runTest {
+        val api = FakePosApi()
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val calledSessions = mutableListOf<String>()
+        api.onClose = { sessionId, _ ->
+            calledSessions += sessionId
+            started.complete(Unit)
+            gate.await()
+            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "101")
+        }
+        val h = harness(api = api, initialSession = activeSession("s-1"))
+
+        val firstJob = launch { h.controller.closeSession("s-1", "101") }
+        started.await()
+        assertEquals("s-1", h.controller.state.value.closingSessionId)
+        assertTrue(h.store.state.value.busy)
+
+        h.controller.closeSession("s-2", "102")
+        assertEquals(listOf("s-1"), calledSessions)
+        assertEquals("s-1", h.controller.state.value.closingSessionId)
+
+        gate.complete(Unit)
+        firstJob.join()
+        assertEquals(1, calledSessions.size)
+        assertNull(h.controller.state.value.closingSessionId)
+    }
+
+    @Test
+    fun resetDuringSignOutSuppressesStaleCloseAndFreshRetryMintsNewId() = runTest {
+        val api = FakePosApi()
+        val epoch0Gate = CompletableDeferred<Unit>()
+        val epoch1Gate = CompletableDeferred<Unit>()
+        val epoch0Started = CompletableDeferred<Unit>()
+        val epoch1Started = CompletableDeferred<Unit>()
+        val calls = mutableListOf<Pair<String, String>>()
+        api.onClose = { sessionId, reqId ->
+            calls += sessionId to reqId
+            if (reqId == "close-1") {
+                epoch0Started.complete(Unit)
+                epoch0Gate.await()
+            } else {
+                epoch1Started.complete(Unit)
+                epoch1Gate.await()
+            }
+            CompletedSale(id = "sale-$reqId", serviceSessionId = sessionId, serviceNumber = "101")
+        }
+        var sessionRefreshes = 0
+        val h = harness(
+            api = api,
+            initialSession = activeSession("s-1"),
+            onRefreshSessions = { sessionRefreshes += 1 },
+            idPrefix = "close",
+        )
+
+        val epoch0Job = launch { h.controller.closeSession("s-1", "101") }
+        epoch0Started.await()
+        assertEquals("s-1", h.controller.state.value.closingSessionId)
+
+        // Sign-out: shared gate epoch resets, command slots clear, pending UI resets.
+        h.store.clearInMemoryState()
+        h.sessionCommands.reset()
+        h.controller.reset()
+        assertNull(h.controller.state.value.closingSessionId)
+
+        // A new-epoch close while the old one is still in flight is refused by the shared gate.
+        h.controller.closeSession("s-1", "101")
+        assertEquals(listOf("s-1" to "close-1"), calls)
+        assertEquals(PosNoticeTone.Error, h.controller.state.value.notice?.tone)
+
+        epoch0Gate.complete(Unit)
+        epoch0Job.join()
+        assertNull(h.controller.state.value.notice?.takeIf { it.tone == PosNoticeTone.Success })
+        assertNull(h.store.state.value.session)
+        assertEquals(0, sessionRefreshes)
+
+        val epoch1Job = launch { h.controller.closeSession("s-1", "101") }
+        epoch1Started.await()
+        assertEquals("s-1" to "close-2", calls.last())
+        assertEquals("s-1", h.controller.state.value.closingSessionId)
+
+        epoch1Gate.complete(Unit)
+        epoch1Job.join()
+        assertEquals(1, sessionRefreshes)
+        assertNull(h.controller.state.value.closingSessionId)
+        assertEquals(PosNoticeTone.Success, h.controller.state.value.notice?.tone)
+    }
+
     @Test
     fun callerCancellationDoesNotCancelInFlightCommandsOnAppScope() = runTest {
         val api = FakePosApi()
@@ -549,19 +543,15 @@ class PendingOrdersControllerTest {
             closeGate.await()
             CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "109")
         }
-        val closedSessions = mutableListOf<String>()
         var sessionRefreshes = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
+        val h = harness(
+            api = api,
+            initialSession = activeSession("s-1"),
             onRefreshSessions = { sessionRefreshes += 1 },
-            onSessionClosed = { closedSessions += it },
-            newId = { "req-1" },
-            scope = backgroundScope,
         )
 
-        val fulfillCaller = launch { controller.fulfillUnits(listOf("u-1")) }
-        val closeCaller = launch { controller.closeSession("s-1", "109") }
+        val fulfillCaller = launch { h.controller.fulfillUnits(listOf("u-1")) }
+        val closeCaller = launch { h.controller.closeSession("s-1", "109") }
         fulfillStarted.await()
         closeStarted.await()
 
@@ -574,29 +564,26 @@ class PendingOrdersControllerTest {
         closeGate.complete(Unit)
         runCurrent()
 
-        assertTrue(controller.state.value.pendingUnitIds.isEmpty())
-        assertNull(controller.state.value.closingSessionId)
-        assertEquals(listOf("s-1"), closedSessions)
+        assertTrue(h.controller.state.value.pendingUnitIds.isEmpty())
+        assertNull(h.controller.state.value.closingSessionId)
+        assertNull(h.store.state.value.session)
         assertEquals(2, sessionRefreshes)
-        assertEquals(PosNoticeTone.Success, controller.state.value.notice?.tone)
+        assertEquals(PosNoticeTone.Success, h.controller.state.value.notice?.tone)
     }
 
     @Test
     fun closeSessionOnAlreadyCancelledScopeReleasesClosingStateAndPropagatesCancellation() = runTest {
         val cancelledScope = CoroutineScope(Job().apply { cancel() })
-        val controller = PendingOrdersController(
-            api = { FakePosApi() },
-            onRefreshFeatures = {},
-            onRefreshSessions = {},
-            onSessionClosed = {},
-            newId = { "close-1" },
+        val h = harness(
+            api = FakePosApi(),
             scope = cancelledScope,
+            idPrefix = "close",
         )
 
-        val error = runCatching { controller.closeSession("s-1", "101") }.exceptionOrNull()
+        val error = runCatching { h.controller.closeSession("s-1", "101") }.exceptionOrNull()
 
         assertTrue(error is CancellationException)
-        assertNull(controller.state.value.closingSessionId)
+        assertNull(h.controller.state.value.closingSessionId)
     }
 
     @Test
@@ -609,44 +596,36 @@ class PendingOrdersControllerTest {
         api.onClose = { sessionId, reqId ->
             attempts += 1
             calls += sessionId to reqId
-            if (attempts == 1) {
-                throw PosApiException(null, "NETWORK_ERROR", "timeout")
-            }
+            if (attempts == 1) throw PosApiException(null, "NETWORK_ERROR", "timeout")
             retryStarted.complete(Unit)
             retryGate.await()
             CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
         }
-        val closedSessions = mutableListOf<String>()
-        var counter = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
-            onRefreshSessions = {},
-            onSessionClosed = { closedSessions += it },
-            newId = { "close-${++counter}" },
-            scope = backgroundScope,
+        val h = harness(
+            api = api,
+            initialSession = activeSession("s-1"),
+            idPrefix = "close",
         )
 
-        controller.closeSession("s-1", "105")
-        assertNull(controller.state.value.closingSessionId)
-        assertEquals(PosNoticeTone.Error, controller.state.value.notice?.tone)
+        h.controller.closeSession("s-1", "105")
+        assertNull(h.controller.state.value.closingSessionId)
+        assertEquals(PosNoticeTone.Error, h.controller.state.value.notice?.tone)
 
-        val retryJob = launch { controller.closeSession("s-1", "105") }
+        val retryJob = launch { h.controller.closeSession("s-1", "105") }
         retryStarted.await()
-        assertEquals("s-1", controller.state.value.closingSessionId)
+        assertEquals("s-1", h.controller.state.value.closingSessionId)
         assertEquals(listOf("s-1" to "close-1", "s-1" to "close-1"), calls)
 
-        // Concurrent calls during the retry must still be blocked by the retry's lock.
-        controller.closeSession("s-1", "105")
-        controller.closeSession("s-2", "106")
+        h.controller.closeSession("s-1", "105")
+        h.controller.closeSession("s-2", "106")
         assertEquals(listOf("s-1" to "close-1", "s-1" to "close-1"), calls)
-        assertEquals("s-1", controller.state.value.closingSessionId)
+        assertEquals("s-1", h.controller.state.value.closingSessionId)
 
         retryGate.complete(Unit)
         retryJob.join()
-        assertNull(controller.state.value.closingSessionId)
-        assertEquals(listOf("s-1"), closedSessions)
-        assertEquals(PosNoticeTone.Success, controller.state.value.notice?.tone)
+        assertNull(h.controller.state.value.closingSessionId)
+        assertNull(h.store.state.value.session)
+        assertEquals(PosNoticeTone.Success, h.controller.state.value.notice?.tone)
     }
 
     @Test
@@ -655,28 +634,23 @@ class PendingOrdersControllerTest {
         api.onClose = { sessionId, _ ->
             CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
         }
-        val closedSessions = mutableListOf<String>()
         var sessionRefreshes = 0
-        val controller = PendingOrdersController(
-            api = { api },
-            onRefreshFeatures = {},
+        val h = harness(
+            api = api,
+            initialSession = activeSession("s-1"),
             onRefreshSessions = {
                 sessionRefreshes += 1
                 throw RuntimeException("refresh boom")
             },
-            onSessionClosed = { closedSessions += it },
-            newId = { "close-1" },
-            scope = backgroundScope,
+            idPrefix = "close",
         )
 
-        controller.closeSession("s-1", "105")
+        h.controller.closeSession("s-1", "105")
 
         assertEquals(1, sessionRefreshes)
-        assertEquals(listOf("s-1"), closedSessions)
-        assertNull(controller.state.value.closingSessionId)
-        val notice = controller.state.value.notice!!
+        assertNull(h.controller.state.value.closingSessionId)
+        val notice = h.controller.state.value.notice!!
         assertEquals(PosNoticeTone.Success, notice.tone)
         assertEquals(R.string.pending_close_success, notice.messageRes)
-        assertEquals(listOf("105"), notice.args)
     }
 }

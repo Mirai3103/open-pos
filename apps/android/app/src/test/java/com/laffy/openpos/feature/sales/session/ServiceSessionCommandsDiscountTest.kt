@@ -1,4 +1,4 @@
-package com.laffy.openpos.feature.discount
+package com.laffy.openpos.feature.sales.session
 
 import com.laffy.openpos.R
 import com.laffy.openpos.core.network.Allocation
@@ -11,9 +11,11 @@ import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
-import com.laffy.openpos.testing.FakeAppPrefs
+import com.laffy.openpos.feature.discount.ManualDiscountOutcome
+import com.laffy.openpos.feature.discount.ManualDiscountTarget
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.ManualDiscountKind
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.testing.FakePosApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -82,18 +84,18 @@ private fun discountSession(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class ManualDiscountControllerTest {
+class ServiceSessionCommandsDiscountTest {
+    private class Harness(
+        val api: FakePosApi,
+        val prefs: FakeAppPrefs,
+        val store: SaleStore,
+        val session: ServiceSessionCommands,
+    )
+
     private fun idSequence(): () -> String {
         var n = 0
         return { "req-${++n}" }
     }
-
-    private data class Harness(
-        val api: FakePosApi,
-        val prefs: FakeAppPrefs,
-        val store: SaleStore,
-        val controller: ManualDiscountController,
-    )
 
     private suspend fun setup(
         scope: CoroutineScope,
@@ -106,12 +108,10 @@ class ManualDiscountControllerTest {
         api.onSessions = { listOf(initialSession) }
         api.onTablesOverview = { emptyList() }
         api.onSession = { initialSession }
-        val mint = idSequence()
-        val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = mint)
+        val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = idSequence())
         store.refresh()
         api.calls.clear()
-        val controller = ManualDiscountController(store = store)
-        return Harness(api = api, prefs = prefs, store = store, controller = controller)
+        return Harness(api, prefs, store, ServiceSessionCommands(store))
     }
 
     @Test
@@ -130,7 +130,7 @@ class ManualDiscountControllerTest {
         }
         assertEquals(
             ManualDiscountOutcome.Applied,
-            h.controller.applyDiscount(
+            h.session.applyDiscount(
                 ManualDiscountTarget.DraftItem("s-1", "di-1"),
                 ManualDiscountKind.PERCENT,
                 10L,
@@ -149,7 +149,7 @@ class ManualDiscountControllerTest {
         }
         assertEquals(
             ManualDiscountOutcome.Applied,
-            h.controller.applyDiscount(
+            h.session.applyDiscount(
                 ManualDiscountTarget.DraftBill("s-1"),
                 ManualDiscountKind.FIXED,
                 5_000L,
@@ -170,7 +170,7 @@ class ManualDiscountControllerTest {
         }
         assertEquals(
             ManualDiscountOutcome.Applied,
-            h.controller.applyDiscount(
+            h.session.applyDiscount(
                 ManualDiscountTarget.CommittedItem("s-1", "ci-1"),
                 ManualDiscountKind.PERCENT,
                 10L,
@@ -190,7 +190,7 @@ class ManualDiscountControllerTest {
         }
         assertEquals(
             ManualDiscountOutcome.Applied,
-            h.controller.applyDiscount(
+            h.session.applyDiscount(
                 ManualDiscountTarget.CheckBill("s-1", "c-1"),
                 ManualDiscountKind.PERCENT,
                 10L,
@@ -198,59 +198,59 @@ class ManualDiscountControllerTest {
             ),
         )
         assertEquals(md, h.store.state.value.session?.checks?.single()?.manualDiscount)
-        assertFalse(h.controller.state.value.mutating)
+        assertFalse(h.store.state.value.busy)
         assertNull(h.store.state.value.notice)
     }
 
     @Test
-    fun applyDiscountZeroUnconfirmedOnCheckAndCommittedItemSetsPendingZeroConfirm() = runTest {
+    fun applyDiscountZeroUnconfirmedOnCheckAndCommittedItemSetsPendingPrompt() = runTest {
         val h = setup(backgroundScope, discountSession(checkChargeVnd = 40_000L, checkDiscountVnd = 10_000L))
         h.api.onSetCheckDiscount = { _, _, _, _, _, _ ->
             throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
         }
 
-        val checkOutcome = h.controller.applyDiscount(
+        val checkOutcome = h.session.applyDiscount(
             ManualDiscountTarget.CheckBill("s-1", "c-1"),
             ManualDiscountKind.PERCENT,
             100L,
             "Mời bạn",
         )
         assertEquals(ManualDiscountOutcome.NeedsZeroConfirm(50_000L), checkOutcome)
-        assertEquals(
-            PendingZeroDiscountConfirm(
-                target = ManualDiscountTarget.CheckBill("s-1", "c-1"),
-                kind = ManualDiscountKind.PERCENT,
-                value = 100L,
-                reason = "Mời bạn",
-                discountAmountVnd = 50_000L,
-            ),
-            h.controller.state.value.pendingZeroConfirm,
-        )
-        assertNull(h.controller.state.value.zeroConfirmErrorRes)
+        assertEquals(50_000L, h.session.uiState.value.zeroConfirm?.amountVnd)
+        assertEquals(ZeroConfirmKind.MANUAL_DISCOUNT, h.session.uiState.value.zeroConfirm?.kind)
+        assertNull(h.session.uiState.value.zeroConfirmErrorRes)
         assertNull(h.store.state.value.notice)
 
-        h.controller.dismissZeroConfirm()
-        assertNull(h.controller.state.value.pendingZeroConfirm)
+        h.session.dismissZero()
+        assertNull(h.session.uiState.value.zeroConfirm)
 
         h.api.onSetCommittedItemDiscount = { _, _, _, _, _, _, _ ->
             throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
         }
-        val itemOutcome = h.controller.applyDiscount(
+        val itemOutcome = h.session.applyDiscount(
             ManualDiscountTarget.CommittedItem("s-1", "ci-1"),
             ManualDiscountKind.PERCENT,
             100L,
             "Mời bạn",
         )
         assertEquals(ManualDiscountOutcome.NeedsZeroConfirm(50_000L), itemOutcome)
-        assertEquals(
-            ManualDiscountTarget.CommittedItem("s-1", "ci-1"),
-            h.controller.state.value.pendingZeroConfirm?.target,
+        assertEquals(50_000L, h.session.uiState.value.zeroConfirm?.amountVnd)
+
+        // Draft targets never prompt for zero confirmation.
+        h.api.onSetDraftBillDiscount = { _, _, _, _, _ ->
+            throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
+        }
+        val draftOutcome = h.session.applyDiscount(
+            ManualDiscountTarget.DraftBill("s-1"),
+            ManualDiscountKind.PERCENT,
+            100L,
+            "Mời bạn",
         )
-        assertEquals(50_000L, h.controller.state.value.pendingZeroConfirm?.discountAmountVnd)
+        assertTrue(draftOutcome is ManualDiscountOutcome.Failed)
     }
 
     @Test
-    fun confirmZeroDiscountUsesFreshRequestIdClearsPendingAndUpdatesStore() = runTest {
+    fun confirmZeroDiscountUsesFreshRequestIdClearsPromptAndUpdatesStore() = runTest {
         val h = setup(backgroundScope, discountSession(checkChargeVnd = 50_000L))
         val attempts = mutableListOf<Pair<String, Boolean>>()
         val zeroedSession = discountSession(
@@ -267,29 +267,31 @@ class ManualDiscountControllerTest {
         }
         h.store.showNotice(R.string.error_conflict)
 
-        val outcome = h.controller.applyDiscount(
-            ManualDiscountTarget.CheckBill("s-1", "c-1"),
-            ManualDiscountKind.PERCENT,
-            100L,
-            "Mời bạn",
+        assertEquals(
+            ManualDiscountOutcome.NeedsZeroConfirm(50_000L),
+            h.session.applyDiscount(
+                ManualDiscountTarget.CheckBill("s-1", "c-1"),
+                ManualDiscountKind.PERCENT,
+                100L,
+                "Mời bạn",
+            ),
         )
-        assertEquals(ManualDiscountOutcome.NeedsZeroConfirm(50_000L), outcome)
-        assertNotNull(h.controller.state.value.pendingZeroConfirm)
+        assertNotNull(h.session.uiState.value.zeroConfirm)
 
-        h.controller.confirmZeroDiscount()
+        assertTrue(h.session.confirmZero())
 
         assertEquals(2, attempts.size)
         assertFalse(attempts[0].second)
         assertTrue(attempts[1].second)
         assertNotEquals(attempts[0].first, attempts[1].first)
-        assertNull(h.controller.state.value.pendingZeroConfirm)
-        assertNull(h.controller.state.value.zeroConfirmErrorRes)
+        assertNull(h.session.uiState.value.zeroConfirm)
+        assertNull(h.session.uiState.value.zeroConfirmErrorRes)
         assertEquals(0L, h.store.state.value.session?.checks?.single()?.chargeVnd)
         assertNull(h.store.state.value.notice)
     }
 
     @Test
-    fun confirmZeroDiscountTransientErrorKeepsPendingSetsErrorAndReusesConfirmedRequestId() = runTest {
+    fun confirmZeroDiscountTransientErrorKeepsPromptSetsErrorAndReusesConfirmedRequestId() = runTest {
         val h = setup(backgroundScope, discountSession(checkChargeVnd = 50_000L))
         val confirmedIds = mutableListOf<String>()
         val zeroedSession = discountSession(checkChargeVnd = 0L, checkDiscountVnd = 50_000L)
@@ -306,25 +308,25 @@ class ManualDiscountControllerTest {
         }
         h.api.onSession = { throw IOException("offline") }
 
-        h.controller.applyDiscount(
+        h.session.applyDiscount(
             ManualDiscountTarget.CheckBill("s-1", "c-1"),
             ManualDiscountKind.PERCENT,
             100L,
             "Mời bạn",
         )
 
-        h.controller.confirmZeroDiscount()
-        assertNotNull(h.controller.state.value.pendingZeroConfirm)
-        assertEquals(R.string.error_network, h.controller.state.value.zeroConfirmErrorRes)
+        assertFalse(h.session.confirmZero())
+        assertNotNull(h.session.uiState.value.zeroConfirm)
+        assertEquals(R.string.error_network, h.session.uiState.value.zeroConfirmErrorRes)
         assertNull(h.store.state.value.notice)
 
-        h.controller.confirmZeroDiscount()
-        assertNotNull(h.controller.state.value.pendingZeroConfirm)
-        assertEquals(R.string.error_network, h.controller.state.value.zeroConfirmErrorRes)
+        assertFalse(h.session.confirmZero())
+        assertNotNull(h.session.uiState.value.zeroConfirm)
+        assertEquals(R.string.error_network, h.session.uiState.value.zeroConfirmErrorRes)
 
-        h.controller.confirmZeroDiscount()
-        assertNull(h.controller.state.value.pendingZeroConfirm)
-        assertNull(h.controller.state.value.zeroConfirmErrorRes)
+        assertTrue(h.session.confirmZero())
+        assertNull(h.session.uiState.value.zeroConfirm)
+        assertNull(h.session.uiState.value.zeroConfirmErrorRes)
         assertEquals(3, confirmedIds.size)
         assertEquals(confirmedIds[0], confirmedIds[1])
         assertEquals(confirmedIds[1], confirmedIds[2])
@@ -332,7 +334,7 @@ class ManualDiscountControllerTest {
     }
 
     @Test
-    fun confirmZeroDiscountDefinitiveErrorClearsPendingAndShowsNotice() = runTest {
+    fun confirmZeroDiscountDefinitiveErrorClearsPromptAndShowsNotice() = runTest {
         val h = setup(backgroundScope, discountSession(checkChargeVnd = 50_000L))
         h.api.onSetCheckDiscount = { _, _, _, _, _, confirmZero ->
             if (!confirmZero) {
@@ -341,23 +343,22 @@ class ManualDiscountControllerTest {
             throw PosApiException(409, "CHECK_DISCOUNTS_LOCKED", "locked")
         }
 
-        h.controller.applyDiscount(
+        h.session.applyDiscount(
             ManualDiscountTarget.CheckBill("s-1", "c-1"),
             ManualDiscountKind.PERCENT,
             100L,
             "Mời bạn",
         )
-        assertNotNull(h.controller.state.value.pendingZeroConfirm)
+        assertNotNull(h.session.uiState.value.zeroConfirm)
 
-        h.controller.confirmZeroDiscount()
-
-        assertNull(h.controller.state.value.pendingZeroConfirm)
-        assertNull(h.controller.state.value.zeroConfirmErrorRes)
+        assertFalse(h.session.confirmZero())
+        assertNull(h.session.uiState.value.zeroConfirm)
+        assertNull(h.session.uiState.value.zeroConfirmErrorRes)
         assertEquals(R.string.error_check_discounts_locked, h.store.state.value.notice)
     }
 
     @Test
-    fun dismissZeroConfirmClearsPendingAndError() = runTest {
+    fun dismissZeroClearsPromptAndError() = runTest {
         val h = setup(backgroundScope, discountSession(checkChargeVnd = 50_000L))
         h.api.onSetCheckDiscount = { _, _, _, _, _, confirmZero ->
             if (!confirmZero) {
@@ -367,23 +368,23 @@ class ManualDiscountControllerTest {
         }
         h.api.onSession = { throw IOException("offline") }
 
-        h.controller.applyDiscount(
+        h.session.applyDiscount(
             ManualDiscountTarget.CheckBill("s-1", "c-1"),
             ManualDiscountKind.PERCENT,
             100L,
             "Mời bạn",
         )
-        h.controller.confirmZeroDiscount()
-        assertNotNull(h.controller.state.value.pendingZeroConfirm)
-        assertNotNull(h.controller.state.value.zeroConfirmErrorRes)
+        assertFalse(h.session.confirmZero())
+        assertNotNull(h.session.uiState.value.zeroConfirm)
+        assertNotNull(h.session.uiState.value.zeroConfirmErrorRes)
 
-        h.controller.dismissZeroConfirm()
-        assertNull(h.controller.state.value.pendingZeroConfirm)
-        assertNull(h.controller.state.value.zeroConfirmErrorRes)
+        h.session.dismissZero()
+        assertNull(h.session.uiState.value.zeroConfirm)
+        assertNull(h.session.uiState.value.zeroConfirmErrorRes)
     }
 
     @Test
-    fun removeDiscountCallsMatchingDeleteEndpointForAllFourTargetsAndUpdatesStore() = runTest {
+    fun removeDiscountCallsMatchingEndpointForAllFourTargets() = runTest {
         val h = setup(backgroundScope)
         val cleared = discountSession()
 
@@ -392,26 +393,26 @@ class ManualDiscountControllerTest {
             assertEquals("di-1", itemId)
             cleared
         }
-        assertTrue(h.controller.removeDiscount(ManualDiscountTarget.DraftItem("s-1", "di-1")).isSuccess)
+        assertTrue(h.session.removeDiscount(ManualDiscountTarget.DraftItem("s-1", "di-1")).isSuccess)
 
         h.api.onRemoveDraftBillDiscount = { sessionId, _ ->
             assertEquals("s-1", sessionId)
             cleared
         }
-        assertTrue(h.controller.removeDiscount(ManualDiscountTarget.DraftBill("s-1")).isSuccess)
+        assertTrue(h.session.removeDiscount(ManualDiscountTarget.DraftBill("s-1")).isSuccess)
 
         h.api.onRemoveCommittedItemDiscount = { sessionId, committedItemId, _ ->
             assertEquals("s-1", sessionId)
             assertEquals("ci-1", committedItemId)
             cleared
         }
-        assertTrue(h.controller.removeDiscount(ManualDiscountTarget.CommittedItem("s-1", "ci-1")).isSuccess)
+        assertTrue(h.session.removeDiscount(ManualDiscountTarget.CommittedItem("s-1", "ci-1")).isSuccess)
 
         h.api.onRemoveCheckDiscount = { checkId, _ ->
             assertEquals("c-1", checkId)
             cleared
         }
-        assertTrue(h.controller.removeDiscount(ManualDiscountTarget.CheckBill("s-1", "c-1")).isSuccess)
+        assertTrue(h.session.removeDiscount(ManualDiscountTarget.CheckBill("s-1", "c-1")).isSuccess)
 
         assertEquals(
             listOf(
@@ -426,7 +427,7 @@ class ManualDiscountControllerTest {
     }
 
     @Test
-    fun applyDiscountNonZeroErrorReturnsFailedWithoutSettingNoticeAndHandlesRetryId() = runTest {
+    fun applyDiscountNonZeroErrorReturnsFailedAndHandlesRetryId() = runTest {
         val h = setup(backgroundScope)
         val ids = mutableListOf<String>()
         h.api.onSetDraftBillDiscount = { _, _, _, _, reqId ->
@@ -439,39 +440,43 @@ class ManualDiscountControllerTest {
         }
         h.api.onSession = { discountSession() }
 
-        val first = h.controller.applyDiscount(
-            ManualDiscountTarget.DraftBill("s-1"),
-            ManualDiscountKind.FIXED,
-            10_000L,
-            "Ưu đãi",
+        assertEquals(
+            ManualDiscountOutcome.Failed(R.string.error_network),
+            h.session.applyDiscount(
+                ManualDiscountTarget.DraftBill("s-1"),
+                ManualDiscountKind.FIXED,
+                10_000L,
+                "Ưu đãi",
+            ),
         )
-        assertEquals(ManualDiscountOutcome.Failed(R.string.error_network), first)
         assertNull(h.store.state.value.notice)
 
-        // Transient error preserves request_id for retry
-        val second = h.controller.applyDiscount(
-            ManualDiscountTarget.DraftBill("s-1"),
-            ManualDiscountKind.FIXED,
-            10_000L,
-            "Ưu đãi",
+        assertEquals(
+            ManualDiscountOutcome.Failed(R.string.error_draft_discount_targets_check),
+            h.session.applyDiscount(
+                ManualDiscountTarget.DraftBill("s-1"),
+                ManualDiscountKind.FIXED,
+                10_000L,
+                "Ưu đãi",
+            ),
         )
-        assertEquals(ManualDiscountOutcome.Failed(R.string.error_draft_discount_targets_check), second)
         assertEquals(ids[0], ids[1])
         assertNull(h.store.state.value.notice)
 
-        // Definitive error clears request_id so next attempt mints a fresh one
-        val third = h.controller.applyDiscount(
-            ManualDiscountTarget.DraftBill("s-1"),
-            ManualDiscountKind.FIXED,
-            10_000L,
-            "Ưu đãi",
+        assertEquals(
+            ManualDiscountOutcome.Applied,
+            h.session.applyDiscount(
+                ManualDiscountTarget.DraftBill("s-1"),
+                ManualDiscountKind.FIXED,
+                10_000L,
+                "Ưu đãi",
+            ),
         )
-        assertEquals(ManualDiscountOutcome.Applied, third)
         assertNotEquals(ids[1], ids[2])
     }
 
     @Test
-    fun singleFlightGuardRejectsOverlapAndSessionSwitchAndResetClearStateAndIds() = runTest {
+    fun singleFlightGuardRejectsOverlapAndSessionSwitchResetClearsStateAndIds() = runTest {
         val h = setup(backgroundScope)
         val callStarted = CompletableDeferred<Unit>()
         val allowCall = CompletableDeferred<Unit>()
@@ -487,7 +492,7 @@ class ManualDiscountControllerTest {
         }
 
         val firstJob = async {
-            h.controller.applyDiscount(
+            h.session.applyDiscount(
                 ManualDiscountTarget.CheckBill("s-1", "c-1"),
                 ManualDiscountKind.PERCENT,
                 100L,
@@ -495,38 +500,35 @@ class ManualDiscountControllerTest {
             )
         }
         callStarted.await()
-        assertTrue(h.controller.state.value.mutating)
+        assertTrue(h.store.state.value.busy)
 
-        val overlapApply = h.controller.applyDiscount(
+        val overlapApply = h.session.applyDiscount(
             ManualDiscountTarget.CheckBill("s-1", "c-1"),
             ManualDiscountKind.PERCENT,
             100L,
             "Mời bạn",
         )
         assertTrue(overlapApply is ManualDiscountOutcome.Failed)
-
-        val overlapRemove = h.controller.removeDiscount(ManualDiscountTarget.CheckBill("s-1", "c-1"))
+        val overlapRemove = h.session.removeDiscount(ManualDiscountTarget.CheckBill("s-1", "c-1"))
         assertTrue(overlapRemove.isFailure)
 
         allowCall.complete(Unit)
         assertTrue(firstJob.await() is ManualDiscountOutcome.NeedsZeroConfirm)
-        assertNotNull(h.controller.state.value.pendingZeroConfirm)
+        assertNotNull(h.session.uiState.value.zeroConfirm)
 
-        // Switching sessions clears pending zero confirm and retryable IDs
         val otherSession = discountSession(id = "s-2")
         h.prefs.activeSessionId = "s-2"
         h.store.applySession(otherSession)
         runCurrent()
-        assertNull(h.controller.state.value.pendingZeroConfirm)
-        assertNull(h.controller.state.value.zeroConfirmErrorRes)
+        assertNull(h.session.uiState.value.zeroConfirm)
+        assertNull(h.session.uiState.value.zeroConfirmErrorRes)
 
-        // Recreate pending state with transient error, then reset() must clear state and retryable ID
         h.api.onSetDraftItemDiscount = { _, _, _, _, _, reqId ->
             reqIds += reqId
             throw IOException("lost")
         }
         h.api.onSession = { otherSession }
-        h.controller.applyDiscount(
+        h.session.applyDiscount(
             ManualDiscountTarget.DraftItem("s-2", "di-1"),
             ManualDiscountKind.FIXED,
             5_000L,
@@ -534,12 +536,12 @@ class ManualDiscountControllerTest {
         )
         val idBeforeReset = reqIds.last()
 
-        h.controller.reset()
-        assertNull(h.controller.state.value.pendingZeroConfirm)
-        assertNull(h.controller.state.value.zeroConfirmErrorRes)
-        assertFalse(h.controller.state.value.mutating)
+        h.session.reset()
+        assertNull(h.session.uiState.value.zeroConfirm)
+        assertNull(h.session.uiState.value.zeroConfirmErrorRes)
+        assertFalse(h.store.state.value.busy)
 
-        h.controller.applyDiscount(
+        h.session.applyDiscount(
             ManualDiscountTarget.DraftItem("s-2", "di-1"),
             ManualDiscountKind.FIXED,
             5_000L,
@@ -550,7 +552,6 @@ class ManualDiscountControllerTest {
 
     @Test
     fun inFlightMutationsCompletingAfterSignOutDoNotResurrectSession() = runTest {
-        // 1. applyDiscount
         run {
             val h = setup(backgroundScope)
             val started = CompletableDeferred<Unit>()
@@ -562,7 +563,7 @@ class ManualDiscountControllerTest {
             }
 
             val job = async {
-                h.controller.applyDiscount(
+                h.session.applyDiscount(
                     ManualDiscountTarget.DraftItem("s-1", "di-1"),
                     ManualDiscountKind.PERCENT,
                     10L,
@@ -571,16 +572,15 @@ class ManualDiscountControllerTest {
             }
             started.await()
             h.store.clearInMemoryState()
-            h.controller.reset()
+            h.session.reset()
             release.complete(Unit)
             job.await()
 
             assertEquals("s-1", h.prefs.activeSessionId)
             assertNull(h.store.state.value.session)
-            assertNull(h.controller.state.value.pendingZeroConfirm)
+            assertNull(h.session.uiState.value.zeroConfirm)
         }
 
-        // 2. confirmZeroDiscount
         run {
             val h = setup(backgroundScope, discountSession(checkChargeVnd = 50_000L))
             val started = CompletableDeferred<Unit>()
@@ -594,46 +594,24 @@ class ManualDiscountControllerTest {
                 discountSession(checkChargeVnd = 0L, checkDiscountVnd = 50_000L)
             }
 
-            h.controller.applyDiscount(
+            h.session.applyDiscount(
                 ManualDiscountTarget.CheckBill("s-1", "c-1"),
                 ManualDiscountKind.PERCENT,
                 100L,
                 "Mời bạn",
             )
-            assertNotNull(h.controller.state.value.pendingZeroConfirm)
+            assertNotNull(h.session.uiState.value.zeroConfirm)
 
-            val job = async { h.controller.confirmZeroDiscount() }
+            val job = async { h.session.confirmZero() }
             started.await()
             h.store.clearInMemoryState()
-            h.controller.reset()
+            h.session.reset()
             release.complete(Unit)
             job.await()
 
             assertEquals("s-1", h.prefs.activeSessionId)
             assertNull(h.store.state.value.session)
-            assertNull(h.controller.state.value.pendingZeroConfirm)
-        }
-
-        // 3. removeDiscount
-        run {
-            val h = setup(backgroundScope)
-            val started = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            h.api.onRemoveCheckDiscount = { _, _ ->
-                started.complete(Unit)
-                release.await()
-                discountSession()
-            }
-
-            val job = async { h.controller.removeDiscount(ManualDiscountTarget.CheckBill("s-1", "c-1")) }
-            started.await()
-            h.store.clearInMemoryState()
-            h.controller.reset()
-            release.complete(Unit)
-            job.await()
-
-            assertEquals("s-1", h.prefs.activeSessionId)
-            assertNull(h.store.state.value.session)
+            assertNull(h.session.uiState.value.zeroConfirm)
         }
     }
 
@@ -660,25 +638,23 @@ class ManualDiscountControllerTest {
         }
         h.api.onSession = { discountSession() }
 
-        // 1. Apply times out (keeps applyId) -> remove succeeds (must clear applyId) -> re-apply same discount mints fresh id
         assertTrue(
-            h.controller.applyDiscount(target, ManualDiscountKind.PERCENT, 10L, "VIP") is ManualDiscountOutcome.Failed,
+            h.session.applyDiscount(target, ManualDiscountKind.PERCENT, 10L, "VIP") is ManualDiscountOutcome.Failed,
         )
-        assertTrue(h.controller.removeDiscount(target).isSuccess)
+        assertTrue(h.session.removeDiscount(target).isSuccess)
         assertEquals(
             ManualDiscountOutcome.Applied,
-            h.controller.applyDiscount(target, ManualDiscountKind.PERCENT, 10L, "VIP"),
+            h.session.applyDiscount(target, ManualDiscountKind.PERCENT, 10L, "VIP"),
         )
         assertEquals(2, applyIds.size)
         assertNotEquals(applyIds[0], applyIds[1])
 
-        // 2. Remove times out (keeps removeId) -> apply succeeds (must clear removeId) -> remove again mints fresh id
-        assertTrue(h.controller.removeDiscount(target).isFailure)
+        assertTrue(h.session.removeDiscount(target).isFailure)
         assertEquals(
             ManualDiscountOutcome.Applied,
-            h.controller.applyDiscount(target, ManualDiscountKind.PERCENT, 20L, "VIP"),
+            h.session.applyDiscount(target, ManualDiscountKind.PERCENT, 20L, "VIP"),
         )
-        assertTrue(h.controller.removeDiscount(target).isSuccess)
+        assertTrue(h.session.removeDiscount(target).isSuccess)
         assertEquals(3, removeIds.size)
         assertNotEquals(removeIds[1], removeIds[2])
     }

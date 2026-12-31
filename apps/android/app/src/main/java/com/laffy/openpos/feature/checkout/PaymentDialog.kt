@@ -69,6 +69,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun PaymentDialog(
     state: CheckoutState,
+    busy: Boolean,
+    zeroPending: Boolean,
     onSetTender: (Long) -> Unit,
     onConfirm: () -> Unit,
     onResubmit: () -> Unit,
@@ -81,7 +83,7 @@ fun PaymentDialog(
 
     val canDismiss = when (state) {
         is CheckoutState.Collecting ->
-            !state.working && !state.outcomeUnknown && state.pendingZeroConfirmVnd == null
+            !busy && !state.outcomeUnknown && !zeroPending
         is CheckoutState.Paid -> state.submit != SubmitStatus.SENDING
         CheckoutState.Closed -> true
     }
@@ -97,6 +99,8 @@ fun PaymentDialog(
         when (state) {
             is CheckoutState.Collecting -> CollectingContent(
                 state = state,
+                busy = busy,
+                zeroPending = zeroPending,
                 onSelectMethod = onSelectMethod,
                 onSetTender = onSetTender,
                 onPrepareQr = onPrepareQr,
@@ -119,6 +123,8 @@ fun PaymentDialog(
 @Composable
 private fun CollectingContent(
     state: CheckoutState.Collecting,
+    busy: Boolean,
+    zeroPending: Boolean,
     onSelectMethod: (PaymentMethod) -> Unit,
     onSetTender: (Long) -> Unit,
     onPrepareQr: () -> Unit,
@@ -126,7 +132,7 @@ private fun CollectingContent(
     onClose: () -> Unit,
 ) {
     val compact = rememberCompactWidth()
-    val editable = !state.working && !state.outcomeUnknown && state.pendingZeroConfirmVnd == null
+    val editable = !busy && !state.outcomeUnknown && !zeroPending
     val isZeroBill = state.totalVnd == 0L
     val isQrTab = !isZeroBill && state.method == PaymentMethod.MANUAL_QR
 
@@ -167,7 +173,7 @@ private fun CollectingContent(
         else -> state.qr !is PaymentQr.Unconfigured
     }
     val confirmEnabled = when {
-        state.working -> false
+        busy -> false
         state.outcomeUnknown -> true
         isZeroBill -> true
         isQrTab -> qrAction == QrAction.PREPARE || qrAction == QrAction.CONFIRM
@@ -294,7 +300,7 @@ private fun CollectingContent(
                     loadingText = stringResource(R.string.checkout_working),
                     onClick = handleConfirm,
                     enabled = confirmEnabled,
-                    loading = state.working,
+                    loading = busy,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
