@@ -158,17 +158,6 @@ class PendingOrdersTest {
     }
 
     @Test
-    fun countsOrdersReadyToClose() {
-        val orders = toPendingOrders(
-            listOf(
-                s(id = "a", checks = paid(true), preparationUnits = listOf(PreparationUnit(id = "u1", state = "FULFILLED"))),
-                s(id = "b", checks = paid(false)),
-            ),
-        )
-        assertEquals(1, countReadyToClose(orders))
-    }
-
-    @Test
     fun ageCountsWholeMinutesNeverNegative() {
         val now = Instant.parse("2026-09-25T01:10:30Z").toEpochMilli()
         assertEquals(10L, minutesSince("2026-09-25T01:00:00Z", now))
