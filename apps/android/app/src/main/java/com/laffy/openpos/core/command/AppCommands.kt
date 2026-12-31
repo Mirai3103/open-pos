@@ -138,24 +138,32 @@ class AppCommands(
      * to completion. [CancellationException] still propagates to the caller, including
      * when the app scope itself is cancelled or [block] throws it.
      */
-    suspend fun <T> run(block: suspend () -> T): T {
-        val outcome = CompletableDeferred<T>()
-        val job = scope.launch {
-            try {
-                outcome.complete(block())
-            } catch (e: CancellationException) {
-                outcome.completeExceptionally(e)
-                throw e
-            } catch (e: Throwable) {
-                outcome.completeExceptionally(e)
-            }
+    suspend fun <T> run(block: suspend () -> T): T = runOnAppScope(scope, block)
+}
+
+/**
+ * Runs [block] on the application [scope] and awaits its value in the caller.
+ * Cancelling the caller cancels only this await: the app-scope command keeps running
+ * to completion. [CancellationException] still propagates to the caller, including
+ * when the app scope itself is cancelled or [block] throws it.
+ */
+suspend fun <T> runOnAppScope(scope: CoroutineScope, block: suspend () -> T): T {
+    val outcome = CompletableDeferred<T>()
+    val job = scope.launch {
+        try {
+            outcome.complete(block())
+        } catch (e: CancellationException) {
+            outcome.completeExceptionally(e)
+            throw e
+        } catch (e: Throwable) {
+            outcome.completeExceptionally(e)
         }
-        job.invokeOnCompletion { cause ->
-            if (!outcome.isCompleted) {
-                outcome.completeExceptionally(cause ?: CancellationException("Command cancelled"))
-            }
-        }
-        job.join()
-        return outcome.await()
     }
+    job.invokeOnCompletion { cause ->
+        if (!outcome.isCompleted) {
+            outcome.completeExceptionally(cause ?: CancellationException("Command cancelled"))
+        }
+    }
+    job.join()
+    return outcome.await()
 }

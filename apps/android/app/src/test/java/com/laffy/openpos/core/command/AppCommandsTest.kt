@@ -202,4 +202,29 @@ class AppCommandsTest {
         assertTrue(error is CancellationException)
         assertTrue(released)
     }
+
+    @Test
+    fun runOnAppScopeKeepsBlockRunningWhenCallerIsCancelled() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<String>()
+
+        val caller = launch {
+            runOnAppScope(backgroundScope) {
+                started.complete(Unit)
+                gate.await()
+                finished.complete("done")
+            }
+        }
+        started.await()
+        caller.cancel()
+        caller.join()
+
+        assertTrue(caller.isCancelled)
+        assertFalse(finished.isCompleted)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("done", finished.await())
+    }
 }

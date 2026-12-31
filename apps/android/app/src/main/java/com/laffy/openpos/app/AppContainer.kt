@@ -11,7 +11,6 @@ import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiClient
 import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.core.storage.SharedAppPrefs
-import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.SessionManager
 import com.laffy.openpos.feature.checkout.CheckoutController
 import com.laffy.openpos.feature.pending.PendingOrdersController
@@ -23,7 +22,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 class AppContainer(context: Context) {
@@ -84,20 +82,30 @@ class AppContainer(context: Context) {
         scope = scope,
     )
 
-    init {
-        scope.launch {
-            sessionManager.state.collect { auth ->
-                if (auth is AuthState.SignedOut) {
-                    saleStore.clearInMemoryState()
-                    shiftStore.reset()
-                    checkoutController.reset()
-                    sessionCommands.reset()
-                    storeFeaturesStore.reset()
-                    pendingOrdersController.reset()
-                }
-            }
-        }
-    }
+    private val resets: AppResets = appStoreResets(
+        saleStore = saleStore,
+        shiftStore = shiftStore,
+        shiftDetailStore = shiftDetailStore,
+        checkoutController = checkoutController,
+        sessionCommands = sessionCommands,
+        storeFeaturesStore = storeFeaturesStore,
+        pendingOrdersController = pendingOrdersController,
+    )
+
+    val coordinator: AppCoordinator = AppCoordinator(
+        scope = scope,
+        prefs = prefs,
+        sessionManager = sessionManager,
+        changes = { api() },
+        saleStore = saleStore,
+        shiftStore = shiftStore,
+        shiftDetailStore = shiftDetailStore,
+        storeFeaturesStore = storeFeaturesStore,
+        sessionCommands = sessionCommands,
+        checkoutController = checkoutController,
+        pendingOrdersController = pendingOrdersController,
+        resetAllStores = resets::resetAll,
+    )
 
     private var cachedBaseUrl: String? = null
     private var cachedApi: PosApi? = null
