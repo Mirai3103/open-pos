@@ -1,6 +1,11 @@
 package com.laffy.openpos.feature.discount
 
 import androidx.annotation.StringRes
+import com.laffy.openpos.core.command.AppCommands
+import com.laffy.openpos.core.command.CommandFailureKind
+import com.laffy.openpos.core.command.CommandSlot
+import com.laffy.openpos.core.command.CommandTicket
+import com.laffy.openpos.core.command.classifyCommandFailure
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.SalesApi
@@ -20,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 sealed interface ManualDiscountTarget {
@@ -64,16 +68,30 @@ sealed interface ManualDiscountOutcome {
     data class Failed(@StringRes val errorRes: Int) : ManualDiscountOutcome
 }
 
+private data class DiscountApplyIntent(
+    val target: ManualDiscountTarget,
+    val kind: String,
+    val value: Long,
+    val reason: String,
+    val confirmZero: Boolean,
+)
+
+private object DiscountSlots {
+    val apply = CommandSlot<DiscountApplyIntent>("discount.apply")
+    val remove = CommandSlot<ManualDiscountTarget>("discount.remove")
+}
+
 /**
  * Coordinates manual line/bill discount mutations across draft and committed targets on the
- * app-level [scope], including `409 DISCOUNT_ZERO_UNCONFIRMED` handling with fresh retry-safe
- * confirmation request IDs.
+ * app-level command scope, including `409 DISCOUNT_ZERO_UNCONFIRMED` handling with fresh
+ * retry-safe confirmation request IDs.
  */
 class ManualDiscountController(
     private val store: SaleStore,
-    private val newId: () -> String,
-    private val scope: CoroutineScope,
 ) {
+    private val commands: AppCommands = store.commands
+    private val scope: CoroutineScope get() = commands.scope
+
     private val _state = MutableStateFlow(ManualDiscountUiState())
     val state: StateFlow<ManualDiscountUiState> = _state.asStateFlow()
 
@@ -81,8 +99,6 @@ class ManualDiscountController(
     private val stateLock = Any()
 
     private var lastSessionId: String? = store.state.value.session?.id
-    private val applyIds = RetryableRequestId(newId)
-    private val removeIds = RetryableRequestId(newId)
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -100,110 +116,105 @@ class ManualDiscountController(
             return ManualDiscountOutcome.Failed(messageRes(busyException()))
         }
 
-        val fingerprint = "$target|${kind.wireValue}|$value|$reason|false"
-        var outcome: ManualDiscountOutcome = ManualDiscountOutcome.Failed(messageRes(busyException()))
-        val job = scope.launch {
+        val intent = DiscountApplyIntent(target, kind.wireValue, value, reason, confirmZero = false)
+        return commands.run {
             _state.update { it.copy(mutating = true) }
             try {
+                var ticket: CommandTicket<DiscountApplyIntent>? = null
                 val result = store.command { api ->
-                    val reqId = synchronized(stateLock) { applyIds.forCommand(fingerprint) }
-                    executeApply(api, target, kind, value, reason, reqId, confirmZero = false)
+                    val currentTicket = commands.request(DiscountSlots.apply, intent)
+                    ticket = currentTicket
+                    executeApply(api, target, kind, value, reason, currentTicket.requestId, confirmZero = false)
                 }
                 if (result == null) {
-                    outcome = ManualDiscountOutcome.Failed(messageRes(busyException()))
-                    return@launch
-                }
-                outcome = result.fold(
-                    onSuccess = { updated ->
-                        if (isCurrentSession(target.sessionId)) {
-                            synchronized(stateLock) {
-                                if (lastSessionId == target.sessionId) {
-                                    clearRetryableIds()
-                                }
-                            }
-                            store.applySession(updated)
+                    ManualDiscountOutcome.Failed(messageRes(busyException()))
+                } else {
+                    result.fold(
+                        onSuccess = { updated ->
+                            ticket?.let { commands.succeed(it) }
                             if (isCurrentSession(target.sessionId)) {
-                                store.dismissNotice()
-                            }
-                        }
-                        ManualDiscountOutcome.Applied
-                    },
-                    onFailure = { error ->
-                        if (
-                            error is PosApiException &&
-                            error.code == ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED &&
-                            (target is ManualDiscountTarget.CheckBill || target is ManualDiscountTarget.CommittedItem)
-                        ) {
-                            val session = store.state.value.session?.takeIf { it.id == target.sessionId }
-                            val targetCheck = when (target) {
-                                is ManualDiscountTarget.CheckBill -> findCheckById(session, target.checkId)
-                                is ManualDiscountTarget.CommittedItem ->
-                                    zeroConfirmCheckForItem(session, target.committedItemId)
-                                is ManualDiscountTarget.DraftBill,
-                                is ManualDiscountTarget.DraftItem,
-                                -> null
-                            }
-                            val discountAmountVnd = zeroConfirmDiscountAmountVnd(session, targetCheck)
-                            synchronized(stateLock) {
-                                if (lastSessionId == target.sessionId) {
-                                    applyIds.clear()
+                                commands.clear(DiscountSlots.remove)
+                                store.applySession(updated)
+                                if (isCurrentSession(target.sessionId)) {
+                                    store.dismissNotice()
                                 }
                             }
-                            if (isCurrentSession(target.sessionId)) {
-                                _state.update {
-                                    it.copy(
-                                        pendingZeroConfirm = PendingZeroDiscountConfirm(
-                                            target = target,
-                                            kind = kind,
-                                            value = value,
-                                            reason = reason,
-                                            discountAmountVnd = discountAmountVnd,
-                                        ),
-                                        zeroConfirmErrorRes = null,
-                                    )
+                            ManualDiscountOutcome.Applied
+                        },
+                        onFailure = { error ->
+                            ticket?.let { commands.fail(it, error) }
+                            val isZeroUnconfirmed =
+                                error is PosApiException &&
+                                    error.code == ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED &&
+                                    (
+                                        target is ManualDiscountTarget.CheckBill ||
+                                            target is ManualDiscountTarget.CommittedItem
+                                        )
+                            if (isZeroUnconfirmed) {
+                                val session = store.state.value.session?.takeIf { it.id == target.sessionId }
+                                val targetCheck = when (target) {
+                                    is ManualDiscountTarget.CheckBill -> findCheckById(session, target.checkId)
+                                    is ManualDiscountTarget.CommittedItem ->
+                                        zeroConfirmCheckForItem(session, target.committedItemId)
+                                    is ManualDiscountTarget.DraftBill,
+                                    is ManualDiscountTarget.DraftItem,
+                                    -> null
                                 }
-                            }
-                            ManualDiscountOutcome.NeedsZeroConfirm(discountAmountVnd)
-                        } else {
-                            if (!isTransientError(error)) {
-                                synchronized(stateLock) {
-                                    if (lastSessionId == target.sessionId) {
-                                        applyIds.clear()
+                                val discountAmountVnd = zeroConfirmDiscountAmountVnd(session, targetCheck)
+                                if (isCurrentSession(target.sessionId)) {
+                                    _state.update {
+                                        it.copy(
+                                            pendingZeroConfirm = PendingZeroDiscountConfirm(
+                                                target = target,
+                                                kind = kind,
+                                                value = value,
+                                                reason = reason,
+                                                discountAmountVnd = discountAmountVnd,
+                                            ),
+                                            zeroConfirmErrorRes = null,
+                                        )
                                     }
                                 }
+                                ManualDiscountOutcome.NeedsZeroConfirm(discountAmountVnd)
+                            } else {
+                                ManualDiscountOutcome.Failed(messageRes(error))
                             }
-                            ManualDiscountOutcome.Failed(messageRes(error))
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             } finally {
                 inFlight.set(false)
                 _state.update { it.copy(mutating = false) }
             }
         }
-        job.join()
-        return outcome
     }
 
     suspend fun confirmZeroDiscount() {
         val pending = _state.value.pendingZeroConfirm ?: return
         if (!inFlight.compareAndSet(false, true)) return
 
-        val fingerprint =
-            "${pending.target}|${pending.kind.wireValue}|${pending.value}|${pending.reason}|true"
-        val job = scope.launch {
+        val intent = DiscountApplyIntent(
+            target = pending.target,
+            kind = pending.kind.wireValue,
+            value = pending.value,
+            reason = pending.reason,
+            confirmZero = true,
+        )
+        commands.run {
             val prevError = _state.value.zeroConfirmErrorRes
             _state.update { it.copy(mutating = true, zeroConfirmErrorRes = null) }
             try {
+                var ticket: CommandTicket<DiscountApplyIntent>? = null
                 val result = store.command { api ->
-                    val reqId = synchronized(stateLock) { applyIds.forCommand(fingerprint) }
+                    val currentTicket = commands.request(DiscountSlots.apply, intent)
+                    ticket = currentTicket
                     executeApply(
                         api = api,
                         target = pending.target,
                         kind = pending.kind,
                         value = pending.value,
                         reason = pending.reason,
-                        requestId = reqId,
+                        requestId = currentTicket.requestId,
                         confirmZero = true,
                     )
                 }
@@ -211,55 +222,45 @@ class ManualDiscountController(
                     if (isCurrentSession(pending.target.sessionId)) {
                         _state.update { it.copy(zeroConfirmErrorRes = prevError) }
                     }
-                    return@launch
+                } else {
+                    result.fold(
+                        onSuccess = { updated ->
+                            ticket?.let { commands.succeed(it) }
+                            if (isCurrentSession(pending.target.sessionId)) {
+                                commands.clear(DiscountSlots.remove)
+                                _state.update { it.copy(pendingZeroConfirm = null, zeroConfirmErrorRes = null) }
+                                store.applySession(updated)
+                                if (isCurrentSession(pending.target.sessionId)) {
+                                    store.dismissNotice()
+                                }
+                            }
+                        },
+                        onFailure = { error ->
+                            ticket?.let { commands.fail(it, error) }
+                            if (classifyCommandFailure(error) == CommandFailureKind.Retryable) {
+                                if (isCurrentSession(pending.target.sessionId)) {
+                                    _state.update { it.copy(zeroConfirmErrorRes = messageRes(error)) }
+                                }
+                            } else {
+                                if (isCurrentSession(pending.target.sessionId)) {
+                                    _state.update {
+                                        it.copy(pendingZeroConfirm = null, zeroConfirmErrorRes = null)
+                                    }
+                                    store.showNotice(messageRes(error))
+                                }
+                            }
+                        },
+                    )
                 }
-                result.fold(
-                    onSuccess = { updated ->
-                        if (isCurrentSession(pending.target.sessionId)) {
-                            synchronized(stateLock) {
-                                if (lastSessionId == pending.target.sessionId) {
-                                    clearRetryableIds()
-                                }
-                            }
-                            _state.update { it.copy(pendingZeroConfirm = null, zeroConfirmErrorRes = null) }
-                            store.applySession(updated)
-                            if (isCurrentSession(pending.target.sessionId)) {
-                                store.dismissNotice()
-                            }
-                        }
-                    },
-                    onFailure = { error ->
-                        if (isTransientError(error)) {
-                            if (isCurrentSession(pending.target.sessionId)) {
-                                _state.update { it.copy(zeroConfirmErrorRes = messageRes(error)) }
-                            }
-                        } else {
-                            synchronized(stateLock) {
-                                if (lastSessionId == pending.target.sessionId) {
-                                    applyIds.clear()
-                                }
-                            }
-                            if (isCurrentSession(pending.target.sessionId)) {
-                                _state.update {
-                                    it.copy(pendingZeroConfirm = null, zeroConfirmErrorRes = null)
-                                }
-                                store.showNotice(messageRes(error))
-                            }
-                        }
-                    },
-                )
             } finally {
                 inFlight.set(false)
                 _state.update { it.copy(mutating = false) }
             }
         }
-        job.join()
     }
 
     fun dismissZeroConfirm() {
-        synchronized(stateLock) {
-            applyIds.clear()
-        }
+        commands.clear(DiscountSlots.apply)
         _state.update { it.copy(pendingZeroConfirm = null, zeroConfirmErrorRes = null) }
     }
 
@@ -268,65 +269,59 @@ class ManualDiscountController(
             return Result.failure(busyException())
         }
 
-        val fingerprint = target.toString()
-        var outcome: Result<ServiceSession> = Result.failure(busyException())
-        val job = scope.launch {
+        return commands.run {
             _state.update { it.copy(mutating = true) }
             try {
+                var ticket: CommandTicket<ManualDiscountTarget>? = null
                 val result = store.command { api ->
-                    val reqId = synchronized(stateLock) { removeIds.forCommand(fingerprint) }
+                    val currentTicket = commands.request(DiscountSlots.remove, target)
+                    ticket = currentTicket
                     when (target) {
                         is ManualDiscountTarget.DraftItem ->
-                            api.removeDraftItemDiscount(target.sessionId, target.itemId, reqId)
+                            api.removeDraftItemDiscount(target.sessionId, target.itemId, currentTicket.requestId)
                         is ManualDiscountTarget.DraftBill ->
-                            api.removeDraftBillDiscount(target.sessionId, reqId)
+                            api.removeDraftBillDiscount(target.sessionId, currentTicket.requestId)
                         is ManualDiscountTarget.CommittedItem ->
-                            api.removeCommittedItemDiscount(target.sessionId, target.committedItemId, reqId)
+                            api.removeCommittedItemDiscount(
+                                target.sessionId,
+                                target.committedItemId,
+                                currentTicket.requestId,
+                            )
                         is ManualDiscountTarget.CheckBill ->
-                            api.removeCheckDiscount(target.checkId, reqId)
+                            api.removeCheckDiscount(target.checkId, currentTicket.requestId)
                     }
                 }
                 if (result == null) {
-                    outcome = Result.failure(busyException())
-                    return@launch
+                    Result.failure(busyException())
+                } else {
+                    result.fold(
+                        onSuccess = { updated ->
+                            ticket?.let { commands.succeed(it) }
+                            if (isCurrentSession(target.sessionId)) {
+                                commands.clear(DiscountSlots.apply)
+                                store.applySession(updated)
+                            }
+                            Result.success(updated)
+                        },
+                        onFailure = { error ->
+                            ticket?.let { commands.fail(it, error) }
+                            Result.failure(error)
+                        },
+                    )
                 }
-                result.fold(
-                    onSuccess = { updated ->
-                        if (isCurrentSession(target.sessionId)) {
-                            synchronized(stateLock) {
-                                if (lastSessionId == target.sessionId) {
-                                    clearRetryableIds()
-                                }
-                            }
-                            store.applySession(updated)
-                        }
-                        outcome = Result.success(updated)
-                    },
-                    onFailure = { error ->
-                        if (!isTransientError(error)) {
-                            synchronized(stateLock) {
-                                if (lastSessionId == target.sessionId) {
-                                    removeIds.clear()
-                                }
-                            }
-                        }
-                        outcome = Result.failure(error)
-                    },
-                )
             } finally {
                 inFlight.set(false)
                 _state.update { it.copy(mutating = false) }
             }
         }
-        job.join()
-        return outcome
     }
 
     fun reset() {
         synchronized(stateLock) {
             lastSessionId = store.state.value.session?.id
-            clearRetryableIds()
         }
+        commands.clear(DiscountSlots.apply)
+        commands.clear(DiscountSlots.remove)
         _state.value = ManualDiscountUiState()
     }
 
@@ -371,7 +366,6 @@ class ManualDiscountController(
                 false
             } else {
                 lastSessionId = currentSessionId
-                clearRetryableIds()
                 true
             }
         }
@@ -384,41 +378,6 @@ class ManualDiscountController(
         store.state.value.session?.id == sessionId &&
             synchronized(stateLock) { lastSessionId == sessionId }
 
-    private fun clearRetryableIds() {
-        applyIds.clear()
-        removeIds.clear()
-    }
-
-    private fun isTransientError(error: Throwable): Boolean = when (error) {
-        is PosApiException -> error.isOutcomeUnknown
-        is IOException -> true
-        else -> false
-    }
-
     private fun busyException(): IllegalStateException =
         IllegalStateException("Another command is already running")
-
-}
-
-private class RetryableRequestId(
-    private val newId: () -> String,
-) {
-    private var fingerprint: String? = null
-    private var id: String? = null
-
-    fun forCommand(fingerprint: String): String {
-        val currentId = id
-        if (this.fingerprint == fingerprint && !currentId.isNullOrEmpty()) {
-            return currentId
-        }
-        return newId().also { minted ->
-            this.fingerprint = fingerprint
-            this.id = minted
-        }
-    }
-
-    fun clear() {
-        fingerprint = null
-        id = null
-    }
 }

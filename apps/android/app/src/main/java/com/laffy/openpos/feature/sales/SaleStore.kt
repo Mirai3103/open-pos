@@ -2,6 +2,9 @@ package com.laffy.openpos.feature.sales
 
 import androidx.annotation.StringRes
 import com.laffy.openpos.R
+import com.laffy.openpos.core.command.AppCommands
+import com.laffy.openpos.core.command.CommandSlot
+import com.laffy.openpos.core.command.CommandTicket
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.CurrentShift
@@ -58,7 +61,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
+private data class StartSessionIntent(val mode: ServiceMode)
 
+private data class OrderNoteIntent(val sessionId: String, val note: String)
+
+private data class AbandonIntent(val sessionId: String, val reason: String)
+
+private object SaleSlots {
+    val start = CommandSlot<StartSessionIntent>("sale.start")
+    val orderNote = CommandSlot<OrderNoteIntent>("sale.order_note")
+    val abandon = CommandSlot<AbandonIntent>("sale.abandon")
+    val close = CommandSlot<String>("sale.close")
+}
 
 data class SaleState(
     val menu: List<MenuCategory>? = null,
@@ -100,6 +114,8 @@ class SaleStore(
     private val newId: () -> String,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
+    val commands: AppCommands = AppCommands(scope, newId)
+
     private val _state = MutableStateFlow(SaleState())
     val state: StateFlow<SaleState> = _state.asStateFlow()
 
@@ -119,34 +135,11 @@ class SaleStore(
     private var pendingFollow: PendingFollow? = null
 
     @Volatile
-    private var pendingStartRequestId: String? = null
-
-    @Volatile
-    private var pendingAbandonSessionId: String? = null
-
-    @Volatile
-    private var pendingAbandonRequestId: String? = null
-
-    @Volatile
-    private var pendingAbandonReason: String? = null
-
-    @Volatile
-    private var pendingCloseSessionId: String? = null
-
-    @Volatile
-    private var pendingCloseRequestId: String? = null
-
-    @Volatile
-    private var pendingOrderNoteSessionId: String? = null
-
-    @Volatile
-    private var pendingOrderNoteValue: String? = null
-
-    @Volatile
-    private var pendingOrderNoteRequestId: String? = null
-
-    @Volatile
     private var selfClosedSessionId: String? = null
+
+    init {
+        commands.bindServiceSession(prefs.activeSessionId?.takeIf { it.isNotBlank() })
+    }
 
     fun applyShift(shift: CurrentShift?) {
         _state.update { current ->
@@ -332,7 +325,7 @@ class SaleStore(
 
             if (dropActive) {
                 prefs.activeSessionId = null
-                clearPendingOrderIdsFor(activeId)
+                commands.bindServiceSession(null)
                 clearFollowState()
             }
             if (refreshGeneration.get() != generation) return
@@ -394,6 +387,7 @@ class SaleStore(
                     followNotice = nextFollowNotice,
                 )
             }
+            commands.bindServiceSession(currentActiveSessionId())
             return
         }
     }
@@ -470,6 +464,7 @@ class SaleStore(
     fun applySession(session: ServiceSession) {
         val activeId = currentActiveSessionId() ?: return
         if (session.id != activeId) return
+        commands.bindServiceSession(activeId)
         val intoId = mergedSurvivorId(session)
         if (intoId != null) {
             advanceFollowPointer(session, intoId)
@@ -492,11 +487,10 @@ class SaleStore(
     fun openMergedSurvivor(survivor: ServiceSession) {
         val changed = currentActiveSessionId() != survivor.id
         prefs.activeSessionId = survivor.id
+        commands.bindServiceSession(survivor.id)
+        commands.clear(SaleSlots.start)
         if (changed) {
-            clearPendingOrderIds()
             selfClosedSessionId = null
-        } else {
-            pendingStartRequestId = null
         }
         clearFollowState()
         if (survivor.state == WireStates.ACTIVE) {
@@ -519,7 +513,7 @@ class SaleStore(
         val activeId = currentActiveSessionId()
         if (activeId == null) {
             if (_state.value.preferredMode != mode) {
-                pendingStartRequestId = null
+                commands.clear(SaleSlots.start)
             }
             _state.update { it.copy(preferredMode = mode) }
             return true
@@ -538,7 +532,7 @@ class SaleStore(
         }
         val modeValue = if (mode == ServiceMode.DINE_IN) WireValues.SERVICE_MODE_DINE_IN else WireValues.SERVICE_MODE_TAKEAWAY
         return runSessionMutation(activeId) { client, epochAtStart ->
-            val updated = client.setServiceMode(activeId, modeValue, newId())
+            val updated = client.setServiceMode(activeId, modeValue, commands.freshId())
             applyActiveIfMatches(activeId, updated, epochAtStart)
             if (epoch.get() == epochAtStart && currentActiveSessionId() == activeId && updated.state == WireStates.ACTIVE) {
                 _state.update { it.copy(preferredMode = mode) }
@@ -557,15 +551,24 @@ class SaleStore(
             skipRereadIf = { it === alreadyRereadError },
         ) { client, epochAtStart ->
             val sessionId = currentActiveSessionId() ?: run {
-                val reqId = pendingStartRequestId ?: newId().also { pendingStartRequestId = it }
-                val started = if (_state.value.preferredMode == ServiceMode.DINE_IN) {
-                    client.startDineIn(emptyList(), reqId)
-                } else {
-                    client.startTakeaway(reqId)
+                val mode = _state.value.preferredMode
+                val ticket = commands.request(SaleSlots.start, StartSessionIntent(mode))
+                val started = try {
+                    if (mode == ServiceMode.DINE_IN) {
+                        client.startDineIn(emptyList(), ticket.requestId)
+                    } else {
+                        client.startTakeaway(ticket.requestId)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    commands.fail(ticket, e)
+                    throw e
                 }
                 if (epoch.get() != epochAtStart) return@runCommandWithEpoch false
-                pendingStartRequestId = null
+                commands.succeed(ticket)
                 prefs.activeSessionId = started.id
+                commands.bindServiceSession(started.id)
                 hadActiveSession = true
                 recordActiveSnapshot(started)
                 _state.update { it.copy(session = started, notice = null, followNotice = null) }
@@ -637,7 +640,7 @@ class SaleStore(
                     optionIds = normalized.optionIds,
                     note = normalized.note,
                 ),
-                requestId = newId(),
+                requestId = commands.freshId(),
             )
             applyActiveIfMatches(sessionId, updated, epochAtStart)
             if (currentActiveSessionId() != sessionId) return false
@@ -675,7 +678,7 @@ class SaleStore(
                     sessionId = sessionId,
                     itemId = targetItem.id,
                     quantity = targetQty,
-                    requestId = newId(),
+                    requestId = commands.freshId(),
                 )
                 applyActiveIfMatches(sessionId, updated, epochAtStart)
             }
@@ -692,7 +695,7 @@ class SaleStore(
         val currentSession = _state.value.session?.takeIf { it.id == sessionId }
         if (!needsNewRound(currentSession)) return true
         return try {
-            val drafted = client.startNewDraft(sessionId, newId())
+            val drafted = client.startNewDraft(sessionId, commands.freshId())
             applyActiveIfMatches(sessionId, drafted, epochAtStart)
             epoch.get() == epochAtStart && currentActiveSessionId() == sessionId
         } catch (e: PosApiException) {
@@ -717,10 +720,10 @@ class SaleStore(
         return runSessionMutation(sessionId) { client, epochAtStart ->
             for (change in changes) {
                 val updated = when (change) {
-                    is LineChange.Quantity -> client.setQuantity(sessionId, line.id, change.value, newId())
-                    is LineChange.Modifiers -> client.setModifiers(sessionId, line.id, change.ids, newId())
-                    is LineChange.Note -> client.setNote(sessionId, line.id, change.text, newId())
-                    is LineChange.Size -> client.setSize(sessionId, line.id, change.id, newId())
+                    is LineChange.Quantity -> client.setQuantity(sessionId, line.id, change.value, commands.freshId())
+                    is LineChange.Modifiers -> client.setModifiers(sessionId, line.id, change.ids, commands.freshId())
+                    is LineChange.Note -> client.setNote(sessionId, line.id, change.text, commands.freshId())
+                    is LineChange.Size -> client.setSize(sessionId, line.id, change.id, commands.freshId())
                 }
                 applyActiveIfMatches(sessionId, updated, epochAtStart)
             }
@@ -731,9 +734,9 @@ class SaleStore(
         val sessionId = currentActiveSessionId() ?: return false
         return runSessionMutation(sessionId) { client, epochAtStart ->
             val updated = if (quantity <= 0) {
-                client.removeItem(sessionId, line.id, newId())
+                client.removeItem(sessionId, line.id, commands.freshId())
             } else {
-                client.setQuantity(sessionId, line.id, quantity, newId())
+                client.setQuantity(sessionId, line.id, quantity, commands.freshId())
             }
             applyActiveIfMatches(sessionId, updated, epochAtStart)
         }
@@ -742,7 +745,7 @@ class SaleStore(
     suspend fun removeLine(line: DraftItem): Boolean {
         val sessionId = currentActiveSessionId() ?: return false
         return runSessionMutation(sessionId) { client, epochAtStart ->
-            val updated = client.removeItem(sessionId, line.id, newId())
+            val updated = client.removeItem(sessionId, line.id, commands.freshId())
             applyActiveIfMatches(sessionId, updated, epochAtStart)
         }
     }
@@ -751,19 +754,14 @@ class SaleStore(
         val sessionId = currentActiveSessionId()
             ?: return Result.failure(IllegalStateException("No active session"))
         val trimmed = note.trim()
+        val intent = OrderNoteIntent(sessionId, trimmed)
+        var ticket: CommandTicket<OrderNoteIntent>? = null
         val outcome = runCommandWithEpoch { client, epochAtStart ->
-            val reqId = pendingOrderNoteRequestId?.takeIf {
-                pendingOrderNoteSessionId == sessionId && pendingOrderNoteValue == trimmed
-            } ?: newId().also {
-                pendingOrderNoteSessionId = sessionId
-                pendingOrderNoteValue = trimmed
-                pendingOrderNoteRequestId = it
-            }
-            val updated = client.setOrderNote(sessionId, trimmed, reqId)
+            val currentTicket = commands.request(SaleSlots.orderNote, intent)
+            ticket = currentTicket
+            val updated = client.setOrderNote(sessionId, trimmed, currentTicket.requestId)
+            commands.succeed(currentTicket)
             if (epoch.get() == epochAtStart) {
-                pendingOrderNoteSessionId = null
-                pendingOrderNoteValue = null
-                pendingOrderNoteRequestId = null
                 applyActiveIfMatches(sessionId, updated, epochAtStart)
             }
             updated
@@ -772,12 +770,13 @@ class SaleStore(
         if (epoch.get() != epochAtStart) {
             return Result.failure(CancellationException("Session reset"))
         }
+        result.onFailure { error -> ticket?.let { commands.fail(it, error) } }
         return result
     }
 
     fun hold() {
         prefs.activeSessionId = null
-        clearPendingOrderIds()
+        commands.bindServiceSession(null)
         clearFollowState()
         selfClosedSessionId = null
         _state.update { it.copy(session = null, notice = null, followNotice = null) }
@@ -786,12 +785,11 @@ class SaleStore(
     fun open(sessionId: String) {
         val changed = currentActiveSessionId() != sessionId
         prefs.activeSessionId = sessionId
+        commands.bindServiceSession(sessionId)
+        commands.clear(SaleSlots.start)
         if (changed) {
-            clearPendingOrderIds()
             clearFollowState()
             selfClosedSessionId = null
-        } else {
-            pendingStartRequestId = null
         }
         _state.update { current ->
             current.copy(
@@ -805,26 +803,24 @@ class SaleStore(
 
     suspend fun abandon(reason: String = WireValues.ABANDON_REASON_CUSTOMER_REQUEST): Boolean {
         val sessionId = currentActiveSessionId() ?: return false
+        val intent = AbandonIntent(sessionId, reason)
+        var ticket: CommandTicket<AbandonIntent>? = null
         val outcome = runCommandWithEpoch(selfClosingSessionId = sessionId) { client, _ ->
-            val reqId = pendingAbandonRequestId?.takeIf {
-                pendingAbandonSessionId == sessionId && pendingAbandonReason == reason
-            } ?: newId().also {
-                pendingAbandonSessionId = sessionId
-                pendingAbandonRequestId = it
-                pendingAbandonReason = reason
-            }
-            client.abandon(sessionId, reqId, reason)
+            val currentTicket = commands.request(SaleSlots.abandon, intent)
+            ticket = currentTicket
+            client.abandon(sessionId, currentTicket.requestId, reason)
         } ?: return false
         val (result, epochAtStart) = outcome
         if (epoch.get() != epochAtStart) return false
 
         return if (result.isSuccess) {
-            clearPendingOrderIdsFor(sessionId)
+            ticket?.let { commands.succeed(it) }
             if (currentActiveSessionId() == sessionId) {
                 dropActivePointer(showGoneNotice = false, clearNotice = true)
             }
             true
         } else {
+            ticket?.let { commands.fail(it, result.exceptionOrNull()!!) }
             reportCommandError(
                 result.exceptionOrNull()!!,
                 hadActiveSessionBefore = true,
@@ -836,24 +832,23 @@ class SaleStore(
 
     suspend fun close(): CompletedSale? {
         val sessionId = currentActiveSessionId() ?: return null
+        var ticket: CommandTicket<String>? = null
         val outcome = runCommandWithEpoch(selfClosingSessionId = sessionId) { client, _ ->
-            val reqId = pendingCloseRequestId?.takeIf { pendingCloseSessionId == sessionId }
-                ?: newId().also {
-                    pendingCloseSessionId = sessionId
-                    pendingCloseRequestId = it
-                }
-            client.close(sessionId, reqId)
+            val currentTicket = commands.request(SaleSlots.close, sessionId)
+            ticket = currentTicket
+            client.close(sessionId, currentTicket.requestId)
         } ?: return null
         val (result, epochAtStart) = outcome
         if (epoch.get() != epochAtStart) return null
 
         val sale = result.getOrNull()
         if (sale != null) {
-            clearPendingOrderIdsFor(sessionId)
+            ticket?.let { commands.succeed(it) }
             if (currentActiveSessionId() == sessionId) {
                 dropActivePointer(showGoneNotice = false, clearNotice = true)
             }
         } else {
+            ticket?.let { commands.fail(it, result.exceptionOrNull()!!) }
             reportCommandError(
                 result.exceptionOrNull()!!,
                 hadActiveSessionBefore = true,
@@ -888,7 +883,8 @@ class SaleStore(
             deferredIncludeShift = false
             deferredActiveRefresh = false
         }
-        clearPendingOrderIds()
+        commands.bindServiceSession(null)
+        commands.clearAll()
         clearFollowState()
         selfClosedSessionId = null
         _state.value = SaleState()
@@ -1072,7 +1068,7 @@ class SaleStore(
             extended
         }
         prefs.activeSessionId = intoId
-        clearPendingOrderIdsFor(mergedSession.id)
+        commands.bindServiceSession(intoId)
         return follow
     }
 
@@ -1121,9 +1117,8 @@ class SaleStore(
     }
 
     private fun dropActivePointer(showGoneNotice: Boolean, clearNotice: Boolean = false) {
-        val activeId = currentActiveSessionId()
         prefs.activeSessionId = null
-        clearPendingOrderIdsFor(activeId)
+        commands.bindServiceSession(null)
         clearFollowState()
         _state.update { current ->
             current.copy(
@@ -1184,36 +1179,6 @@ class SaleStore(
         deferredIncludeShift = false
         deferredActiveRefresh = false
         DeferredRefresh(topics = topics, includeShift = includeShift, activeOnly = activeOnly)
-    }
-
-    private fun clearPendingOrderIds() {
-        pendingStartRequestId = null
-        pendingAbandonSessionId = null
-        pendingAbandonRequestId = null
-        pendingAbandonReason = null
-        pendingCloseSessionId = null
-        pendingCloseRequestId = null
-        pendingOrderNoteSessionId = null
-        pendingOrderNoteValue = null
-        pendingOrderNoteRequestId = null
-    }
-
-    private fun clearPendingOrderIdsFor(sessionId: String?) {
-        if (sessionId == null) return
-        if (pendingAbandonSessionId == sessionId) {
-            pendingAbandonSessionId = null
-            pendingAbandonRequestId = null
-            pendingAbandonReason = null
-        }
-        if (pendingCloseSessionId == sessionId) {
-            pendingCloseSessionId = null
-            pendingCloseRequestId = null
-        }
-        if (pendingOrderNoteSessionId == sessionId) {
-            pendingOrderNoteSessionId = null
-            pendingOrderNoteValue = null
-            pendingOrderNoteRequestId = null
-        }
     }
 
     private suspend fun <T> readCatching(block: suspend () -> T): Result<T> = try {

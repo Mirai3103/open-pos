@@ -110,7 +110,7 @@ class ManualDiscountControllerTest {
         val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = mint)
         store.refresh()
         api.calls.clear()
-        val controller = ManualDiscountController(store = store, newId = mint, scope = scope)
+        val controller = ManualDiscountController(store = store)
         return Harness(api = api, prefs = prefs, store = store, controller = controller)
     }
 

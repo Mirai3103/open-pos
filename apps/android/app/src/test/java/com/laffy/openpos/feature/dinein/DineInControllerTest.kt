@@ -143,7 +143,7 @@ class DineInControllerTest {
         val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = mint)
         store.refresh()
         api.calls.clear()
-        val controller = DineInController(store = store, newId = mint, scope = scope)
+        val controller = DineInController(store = store)
         return Harness(api = api, prefs = prefs, store = store, controller = controller)
     }
 
@@ -330,7 +330,7 @@ class DineInControllerTest {
     }
 
     @Test
-    fun clearDraftUsesRetryableRequestIdAndUpdatesActiveSession() = runTest {
+    fun clearDraftReusesRequestIdOnTransientFailureAndUpdatesActiveSession() = runTest {
         val h = setup(backgroundScope, dineInDraftSession())
         val cleared = dineInSubmittedSession()
         val clearIds = mutableListOf<String>()
@@ -358,7 +358,7 @@ class DineInControllerTest {
     }
 
     @Test
-    fun cancelUnitUsesRetryableRequestIdWithTrimmedNoteAndRefreshesActiveSessionAndSessions() = runTest {
+    fun cancelUnitReusesRequestIdWithTrimmedNoteAndRefreshesActiveSessionAndSessions() = runTest {
         val h = setup(backgroundScope, dineInSubmittedSession())
         val cancelCalls = mutableListOf<Triple<String, String?, String>>()
         h.api.onCancelPreparationUnit = { unitId, _, note, reqId ->
@@ -386,7 +386,7 @@ class DineInControllerTest {
     }
 
     @Test
-    fun switchingActiveSessionResetsDineInIdsRetryableIdsAndSendError() = runTest {
+    fun switchingActiveSessionResetsDineInRequestIdsAndSendError() = runTest {
         val h = setup(backgroundScope, dineInDraftSession(id = "s-1"))
         val commitIds = mutableListOf<String>()
         val withdrawIds = mutableListOf<String>()
@@ -425,27 +425,25 @@ class DineInControllerTest {
         val h = setup(backgroundScope, dineInDraftSession(id = "s-1"))
         val opened = dineInDraftSession(id = "s-9", tableId = "t-9", tableName = "Bàn 9")
         val updated = dineInDraftSession(id = "s-1", tableId = "t-3", tableName = "Bàn 3")
-        h.api.onStartDineIn = { tableIds, reqId ->
+        h.api.onStartDineIn = { tableIds, _ ->
             assertEquals(listOf("t-9"), tableIds)
-            assertEquals("req-open", reqId)
             opened
         }
-        h.api.onSetSessionTables = { sessionId, tableIds, reqId ->
+        h.api.onSetSessionTables = { sessionId, tableIds, _ ->
             assertEquals("s-1", sessionId)
             assertEquals(listOf("t-3"), tableIds)
-            assertEquals("req-tables", reqId)
             updated
         }
         h.api.onAbandon = { _, _, _ -> updated.copy(state = "ABANDONED") }
 
-        val openRes = h.controller.openTable(listOf("t-9"), "req-open")
+        val openRes = h.controller.openTable(listOf("t-9"))
         assertEquals(opened, openRes.getOrNull())
         runCurrent()
         assertTrue(h.api.calls.any { it == "tablesOverview" })
         assertTrue(h.api.calls.any { it == "sessions" })
 
         h.api.calls.clear()
-        val setRes = h.controller.setTables("s-1", listOf("t-3"), "req-tables")
+        val setRes = h.controller.setTables("s-1", listOf("t-3"))
         assertEquals(updated, setRes.getOrNull())
         assertEquals(updated, h.store.state.value.session)
         runCurrent()
@@ -618,13 +616,13 @@ class DineInControllerTest {
             throw PosApiException(statusCode = 409, code = "TABLE_UNAVAILABLE", message = "taken")
         }
 
-        assertTrue(h.controller.openTable(listOf("t-9"), "req-open").isFailure)
+        assertTrue(h.controller.openTable(listOf("t-9")).isFailure)
         runCurrent()
         assertTrue(h.api.calls.any { it == "tablesOverview" })
         assertTrue(h.api.calls.any { it == "sessions" })
 
         h.api.calls.clear()
-        assertTrue(h.controller.setTables("s-1", listOf("t-3"), "req-tables").isFailure)
+        assertTrue(h.controller.setTables("s-1", listOf("t-3")).isFailure)
         runCurrent()
         assertTrue(h.api.calls.any { it == "tablesOverview" })
         assertTrue(h.api.calls.any { it == "sessions" })
@@ -636,11 +634,72 @@ class DineInControllerTest {
         h.api.onSetSessionTables = { _, _, _ ->
             throw PosApiException(statusCode = 500, code = "INTERNAL_ERROR", message = "boom")
         }
-        assertTrue(h.controller.openTable(listOf("t-9"), "req-open-2").isFailure)
-        assertTrue(h.controller.setTables("s-1", listOf("t-3"), "req-tables-2").isFailure)
+        assertTrue(h.controller.openTable(listOf("t-9")).isFailure)
+        assertTrue(h.controller.setTables("s-1", listOf("t-3")).isFailure)
         runCurrent()
         assertFalse(h.api.calls.any { it == "tablesOverview" })
         assertFalse(h.api.calls.any { it == "sessions" })
+    }
+
+    @Test
+    fun openTableReusesRequestIdOnUnknownFailureAndMintsFreshOn409OrSelectionChange() = runTest {
+        val h = setup(backgroundScope, dineInDraftSession(id = "s-1"))
+        val ids = mutableListOf<String>()
+        var attempts = 0
+        val opened = dineInDraftSession(id = "s-9", tableId = "t-9", tableName = "Bàn 9")
+        h.api.onStartDineIn = { _, reqId ->
+            ids += reqId
+            attempts += 1
+            when (attempts) {
+                1 -> throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+                2 -> throw PosApiException(statusCode = 409, code = "TABLE_UNAVAILABLE", message = "taken")
+                else -> opened
+            }
+        }
+        h.api.onSession = { dineInDraftSession(id = "s-1") }
+
+        // Unknown failure preserves the id for the identical selection.
+        assertTrue(h.controller.openTable(listOf("t-8", "t-9")).isFailure)
+        assertTrue(h.controller.openTable(listOf("t-9", "t-8")).isFailure)
+        assertEquals(ids[0], ids[1])
+
+        // 409 cleared it: the next identical selection mints fresh and succeeds.
+        assertTrue(h.controller.openTable(listOf("t-9", "t-8")).isSuccess)
+        assertEquals(3, ids.size)
+        assertNotEquals(ids[1], ids[2])
+
+        // Changing the selection is a new intent even on success.
+        assertTrue(h.controller.openTable(listOf("t-9")).isSuccess)
+        assertNotEquals(ids[2], ids[3])
+    }
+
+    @Test
+    fun setTablesReusesRequestIdOnUnknownFailureAndMintsFreshOn409OrSelectionChange() = runTest {
+        val h = setup(backgroundScope, dineInDraftSession(id = "s-1"))
+        val ids = mutableListOf<String>()
+        var attempts = 0
+        val updated = dineInDraftSession(id = "s-1", tableId = "t-3", tableName = "Bàn 3")
+        h.api.onSetSessionTables = { _, _, reqId ->
+            ids += reqId
+            attempts += 1
+            when (attempts) {
+                1 -> throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+                2 -> throw PosApiException(statusCode = 409, code = "TABLE_UNAVAILABLE", message = "taken")
+                else -> updated
+            }
+        }
+        h.api.onSession = { dineInDraftSession(id = "s-1") }
+
+        assertTrue(h.controller.setTables("s-1", listOf("t-2", "t-3")).isFailure)
+        assertTrue(h.controller.setTables("s-1", listOf("t-3", "t-2")).isFailure)
+        assertEquals(ids[0], ids[1])
+
+        assertTrue(h.controller.setTables("s-1", listOf("t-3", "t-2")).isSuccess)
+        assertEquals(3, ids.size)
+        assertNotEquals(ids[1], ids[2])
+
+        assertTrue(h.controller.setTables("s-1", listOf("t-3")).isSuccess)
+        assertNotEquals(ids[2], ids[3])
     }
 
     @Test

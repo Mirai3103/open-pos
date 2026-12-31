@@ -1,6 +1,7 @@
 package com.laffy.openpos.feature.checkout
 
 import com.laffy.openpos.R
+import com.laffy.openpos.core.command.CommandSlot
 import com.laffy.openpos.core.network.Allocation
 import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.Draft
@@ -15,8 +16,6 @@ import com.laffy.openpos.core.network.SessionTable
 import com.laffy.openpos.core.network.VietQrBeneficiary
 import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
-import com.laffy.openpos.feature.sales.rules.CheckoutIds
-import com.laffy.openpos.feature.sales.rules.PayPayload
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.vietqr.PaymentQr
 import com.laffy.openpos.feature.vietqr.buildVietQrPayload
@@ -209,8 +208,7 @@ class CheckoutControllerTest {
         val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = mint)
         store.refresh()
         api.calls.clear()
-        val ids = CheckoutIds(mint)
-        val controller = CheckoutController(store = store, ids = ids, scope = scope)
+        val controller = CheckoutController(store = store)
         return Triple(api, store, controller)
     }
 
@@ -536,7 +534,7 @@ class CheckoutControllerTest {
     }
 
     @Test
-    fun nextCustomerClearsPanelAndIds() = runTest {
+    fun nextCustomerClearsPanelAndSessionScopedIds() = runTest {
         val api = FakePosApi()
         val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val initial = awaitingPaymentSession(balanceVnd = 166_000L)
@@ -546,11 +544,9 @@ class CheckoutControllerTest {
         val mint = idSequence()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = mint)
         store.refresh()
-        val ids = CheckoutIds(mint)
-        val controller = CheckoutController(store = store, ids = ids, scope = backgroundScope)
-
-        val oldCommit = ids.commitId()
-        val oldSubmit = ids.submitId()
+        val controller = CheckoutController(store = store)
+        val probeSlot = CommandSlot<String>("test.next-customer")
+        val oldProbe = store.commands.request(probeSlot, "intent").requestId
 
         api.onPayCash = { _, applied, tendered, _ ->
             settledAwaitingSubmitSession(appliedVnd = applied, tenderedVnd = tendered, changeDueVnd = 34_000L)
@@ -567,8 +563,7 @@ class CheckoutControllerTest {
         assertEquals(CheckoutState.Closed, controller.state.value)
         assertNull(store.state.value.session)
         assertNull(prefs.activeSessionId)
-        assertNotEquals(oldCommit, ids.commitId())
-        assertNotEquals(oldSubmit, ids.submitId())
+        assertNotEquals(oldProbe, store.commands.request(probeSlot, "intent").requestId)
     }
 
     @Test
@@ -613,24 +608,23 @@ class CheckoutControllerTest {
     }
 
     @Test
-    fun sessionChangeResetsIds() = runTest {
+    fun sessionChangeResetsSessionScopedIds() = runTest {
         val api = FakePosApi()
         val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val mint = idSequence()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = mint)
-        val ids = CheckoutIds(mint)
         val s1 = draftingSession(id = "s-1", totalVnd = 166_000L)
         val s2 = draftingSession(id = "s-2", totalVnd = 50_000L)
         store.applySession(s1)
-        val controller = CheckoutController(store = store, ids = ids, scope = backgroundScope)
+        val probeSlot = CommandSlot<String>("test.session-scoped")
         runCurrent()
 
-        val oldPayId = ids.payId(PayPayload(PaymentMethod.CASH, "c-1", 166_000L, 200_000L))
+        val oldPayId = store.commands.request(probeSlot, "pay").requestId
         prefs.activeSessionId = "s-2"
         store.applySession(s2)
         runCurrent()
 
-        val newPayId = ids.payId(PayPayload(PaymentMethod.CASH, "c-1", 166_000L, 200_000L))
+        val newPayId = store.commands.request(probeSlot, "pay").requestId
         assertNotEquals(oldPayId, newPayId)
     }
 
@@ -667,8 +661,7 @@ class CheckoutControllerTest {
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = mint)
         store.refresh()
         api.calls.clear()
-        val ids = CheckoutIds(mint)
-        val controller = CheckoutController(store = store, ids = ids, scope = backgroundScope)
+        val controller = CheckoutController(store = store)
 
         api.onPayCash = { _, applied, tendered, _ ->
             settledAwaitingSubmitSession(id = "s-1", appliedVnd = applied, tenderedVnd = tendered, changeDueVnd = 34_000L)

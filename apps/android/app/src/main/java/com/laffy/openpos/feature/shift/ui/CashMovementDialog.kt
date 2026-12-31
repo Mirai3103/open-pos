@@ -35,17 +35,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
-import com.laffy.openpos.feature.shift.rules.CashMovementIntent
 import com.laffy.openpos.feature.shift.rules.CashMovementMethod
 import com.laffy.openpos.feature.shift.rules.CashMovementReason
 import com.laffy.openpos.feature.shift.rules.CashMovementValidationError
 import com.laffy.openpos.feature.shift.rules.MAX_SHIFT_NOTE_LENGTH
-import com.laffy.openpos.feature.shift.rules.RetryableIntentId
 import com.laffy.openpos.feature.shift.rules.appendShiftAmountDigit
 import com.laffy.openpos.feature.shift.rules.appendTripleZero
 import com.laffy.openpos.feature.shift.rules.codePointLength
@@ -86,8 +83,6 @@ fun CashMovementDialog(
     onDismiss: () -> Unit,
     onRecorded: () -> Unit = {},
 ) {
-    val ids = remember(shiftId) { RetryableIntentId<CashMovementIntent>(::newRequestId) }
-
     var method by remember(shiftId, initialMethod) { mutableStateOf(initialMethod) }
     var amountVnd by remember(shiftId) { mutableLongStateOf(0L) }
     var reason by remember(shiftId, initialMethod) {
@@ -316,29 +311,18 @@ fun CashMovementDialog(
                 onDismiss = { showApproval = false },
                 onSubmit = { approverCode, pin ->
                     val normalizedNote = normalizeShiftNote(note)
-                    val intent = CashMovementIntent(
-                        shiftId = shiftId,
-                        method = method,
-                        amountVnd = amountVnd,
-                        reason = reason,
-                        note = normalizedNote,
-                        approverLoginCode = approverCode,
-                    )
-                    val requestId = ids.idFor(intent)
                     when (
                         val result = store.recordCashMovement(
                             shiftId = shiftId,
-                            method = method.name,
+                            method = method,
                             amountVnd = amountVnd,
-                            reason = reason.name,
+                            reason = reason,
                             note = normalizedNote,
                             approverLoginCode = approverCode,
                             managerPin = pin,
-                            requestId = requestId,
                         )
                     ) {
                         is ShiftCommandResult.Success -> {
-                            ids.reset()
                             showApproval = false
                             onRecorded()
                             onDismiss()

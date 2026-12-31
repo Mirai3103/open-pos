@@ -29,15 +29,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
-import com.laffy.openpos.feature.shift.rules.CashCountIntent
 import com.laffy.openpos.feature.shift.rules.ExpectedCashDiffTone
 import com.laffy.openpos.feature.shift.rules.GuidedCashMode
-import com.laffy.openpos.feature.shift.rules.RetryableIntentId
-import com.laffy.openpos.feature.shift.rules.StartReconciliationIntent
 import com.laffy.openpos.feature.shift.rules.applyCashGuidedChange
 import com.laffy.openpos.feature.shift.rules.computeExpectedCashDiff
 import com.laffy.openpos.feature.shift.rules.effectiveCashCountTotal
@@ -79,8 +75,6 @@ fun CashCountDialog(
     expectedCashVnd: Long? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val startIds = remember(shiftId) { RetryableIntentId<StartReconciliationIntent>(::newRequestId) }
-    val recountIds = remember(shiftId) { RetryableIntentId<CashCountIntent>(::newRequestId) }
     val nextAttemptNumber = remember(shiftId, mode) {
         val counts = store.state.value.shift?.reconciliation?.cashCounts.orEmpty()
         (counts.lastOrNull()?.sequence ?: counts.size.coerceAtLeast(1)) + 1
@@ -132,21 +126,11 @@ fun CashCountDialog(
         clearError()
         scope.launch {
             val result: ShiftCommandResult<*> = when (mode) {
-                CashCountMode.START_RECONCILIATION -> {
-                    val requestId = startIds.idFor(StartReconciliationIntent(shiftId, amount))
-                    store.startReconciliation(shiftId, amount, requestId)
-                }
-                CashCountMode.RECOUNT -> {
-                    val requestId = recountIds.idFor(CashCountIntent(shiftId, amount))
-                    store.recordCashCount(shiftId, amount, requestId)
-                }
+                CashCountMode.START_RECONCILIATION -> store.startReconciliation(shiftId, amount)
+                CashCountMode.RECOUNT -> store.recordCashCount(shiftId, amount)
             }
             when (result) {
                 is ShiftCommandResult.Success -> {
-                    when (mode) {
-                        CashCountMode.START_RECONCILIATION -> startIds.reset()
-                        CashCountMode.RECOUNT -> recountIds.reset()
-                    }
                     submitting = false
                     onDismiss()
                 }

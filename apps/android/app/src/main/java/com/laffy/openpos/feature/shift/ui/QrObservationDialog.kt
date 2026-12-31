@@ -32,12 +32,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
-import com.laffy.openpos.feature.shift.rules.QrObservationIntent
-import com.laffy.openpos.feature.shift.rules.RetryableIntentId
 import com.laffy.openpos.feature.shift.rules.appendShiftAmountDigit
 import com.laffy.openpos.feature.shift.rules.appendTripleZero
 import com.laffy.openpos.feature.shift.rules.clampGuidedAmount
@@ -80,7 +77,6 @@ fun QrObservationDialog(
 ) {
     val scope = rememberCoroutineScope()
     val compact = rememberCompactWidth()
-    val ids = remember(shiftId) { RetryableIntentId<QrObservationIntent>(::newRequestId) }
     val nextAttemptNumber = remember(shiftId) {
         val observations = store.state.value.shift?.reconciliation?.qrObservations.orEmpty()
         (observations.lastOrNull()?.sequence ?: observations.size) + 1
@@ -129,17 +125,14 @@ fun QrObservationDialog(
         submitting = true
         clearError()
         scope.launch {
-            val requestId = ids.idFor(QrObservationIntent(shiftId, received, refunded))
             when (
                 val result = store.recordQrObservation(
                     shiftId = shiftId,
                     observedReceivedVnd = received,
                     observedRefundedVnd = refunded,
-                    requestId = requestId,
                 )
             ) {
                 is ShiftCommandResult.Success -> {
-                    ids.reset()
                     submitting = false
                     onDismiss()
                 }

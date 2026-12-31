@@ -24,13 +24,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
 import com.laffy.openpos.feature.shift.rules.GuidedCashCountState
 import com.laffy.openpos.feature.shift.rules.GuidedCashMode
-import com.laffy.openpos.feature.shift.rules.OpenShiftIntent
-import com.laffy.openpos.feature.shift.rules.RetryableIntentId
 import com.laffy.openpos.feature.shift.rules.effectiveCashCountTotal
 import com.laffy.openpos.feature.shift.rules.isValidShiftAmount
 import com.laffy.openpos.feature.shift.rules.switchGuidedCashMode
@@ -57,7 +54,6 @@ fun OpenShiftDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val ids = remember { RetryableIntentId<OpenShiftIntent>(::newRequestId) }
 
     var cashState by remember {
         mutableStateOf(GuidedCashCountState(mode = GuidedCashMode.DIRECT))
@@ -80,10 +76,8 @@ fun OpenShiftDialog(
         submitting = true
         clearError()
         scope.launch {
-            val requestId = ids.idFor(OpenShiftIntent(amount))
-            when (val result = store.openShift(amount, requestId)) {
+            when (val result = store.openShift(amount)) {
                 is ShiftCommandResult.Success -> {
-                    ids.reset()
                     submitting = false
                     onDismiss()
                 }

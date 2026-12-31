@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.feature.tables.rules.FloorTable
 import com.laffy.openpos.feature.tables.rules.TableCardState
 import com.laffy.openpos.feature.tables.rules.toggleSelection
@@ -40,8 +39,8 @@ import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoLabelSmall
 
 /**
- * Dialog for opening a new dine-in session on one or more tables. Holds a single retryable
- * UUIDv7 request id per dialog opening (reset when [requestIdResetKey] changes after a 409).
+ * Dialog for opening a new dine-in session on one or more tables. Passes the selected
+ * table intent only; idempotent request-id ownership lives in the dine-in command layer.
  */
 @Composable
 fun OpenTableDialog(
@@ -49,9 +48,8 @@ fun OpenTableDialog(
     tables: List<FloorTable>,
     busy: Boolean,
     @StringRes errorRes: Int?,
-    onConfirm: (tableIds: List<String>, requestId: String) -> Unit,
+    onConfirm: (tableIds: List<String>) -> Unit,
     onDismiss: () -> Unit,
-    requestIdResetKey: Int = 0,
 ) {
     // Keep the initially tapped table selectable even when opening a shared session on an
     // occupied-but-available table from SessionPickerDialog.
@@ -64,8 +62,6 @@ fun OpenTableDialog(
     val effectiveSelectedIds = remember(selectedIds, selectableTables) {
         selectedIds.filter { id -> selectableTables.any { it.id == id } }
     }
-    val selectionKey = remember(effectiveSelectedIds) { effectiveSelectedIds.sorted() }
-    val requestId = remember(initialTableId, selectionKey, requestIdResetKey) { newRequestId() }
 
     PosModalDialog(
         onDismiss = onDismiss,
@@ -167,7 +163,7 @@ fun OpenTableDialog(
                     text = stringResource(R.string.tables_open_confirm, effectiveSelectedIds.size),
                     loading = busy,
                     enabled = !busy && effectiveSelectedIds.isNotEmpty(),
-                    onClick = { onConfirm(effectiveSelectedIds, requestId) },
+                    onClick = { onConfirm(effectiveSelectedIds) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

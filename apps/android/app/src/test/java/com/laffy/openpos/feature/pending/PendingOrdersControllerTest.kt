@@ -7,6 +7,7 @@ import com.laffy.openpos.core.network.FulfillUnitsResult
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.testing.FakePosApi
 import com.laffy.openpos.ui.components.PosNoticeTone
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -581,7 +582,7 @@ class PendingOrdersControllerTest {
     }
 
     @Test
-    fun closeSessionOnAlreadyCancelledScopeDoesNotLeakClosingState() = runTest {
+    fun closeSessionOnAlreadyCancelledScopeReleasesClosingStateAndPropagatesCancellation() = runTest {
         val cancelledScope = CoroutineScope(Job().apply { cancel() })
         val controller = PendingOrdersController(
             api = { FakePosApi() },
@@ -592,8 +593,9 @@ class PendingOrdersControllerTest {
             scope = cancelledScope,
         )
 
-        controller.closeSession("s-1", "101")
+        val error = runCatching { controller.closeSession("s-1", "101") }.exceptionOrNull()
 
+        assertTrue(error is CancellationException)
         assertNull(controller.state.value.closingSessionId)
     }
 

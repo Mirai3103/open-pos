@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,7 +47,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
-import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.tables.rules.FloorOccupant
 import com.laffy.openpos.feature.tables.rules.FloorStats
@@ -77,7 +75,7 @@ fun TablesScreen(
     shiftOpen: Boolean?,
     connected: Boolean,
     busy: Boolean,
-    onOpenTable: suspend (tableIds: List<String>, requestId: String) -> Result<ServiceSession>,
+    onOpenTable: suspend (tableIds: List<String>) -> Result<ServiceSession>,
     onEnterSession: (sessionId: String) -> Unit,
     modifier: Modifier = Modifier,
     dialogsEnabled: Boolean = true,
@@ -90,7 +88,6 @@ fun TablesScreen(
 
     var openTableTargetId by remember { mutableStateOf<String?>(null) }
     var openErrorRes by remember { mutableStateOf<Int?>(null) }
-    var openRequestIdResetKey by remember { mutableIntStateOf(0) }
     var opening by remember { mutableStateOf(false) }
     var pickerTableId by remember { mutableStateOf<String?>(null) }
 
@@ -213,14 +210,13 @@ fun TablesScreen(
             tables = tables,
             busy = busy || opening,
             errorRes = openErrorRes,
-            requestIdResetKey = openRequestIdResetKey,
-            onConfirm = { selectedIds, requestId ->
+            onConfirm = { selectedIds ->
                 if (opening || busy || selectedIds.isEmpty()) return@OpenTableDialog
                 opening = true
                 openErrorRes = null
                 scope.launch {
                     val result = try {
-                        onOpenTable(selectedIds, requestId)
+                        onOpenTable(selectedIds)
                     } finally {
                         opening = false
                     }
@@ -228,13 +224,9 @@ fun TablesScreen(
                         onSuccess = {
                             openTableTargetId = null
                             openErrorRes = null
-                            openRequestIdResetKey = 0
                         },
                         onFailure = { error ->
                             openErrorRes = messageRes(error)
-                            if (error is PosApiException && error.statusCode == HTTP_CONFLICT) {
-                                openRequestIdResetKey += 1
-                            }
                         },
                     )
                 }
@@ -266,8 +258,6 @@ fun TablesScreen(
         )
     }
 }
-
-private const val HTTP_CONFLICT = 409
 
 @Composable
 private fun TablesShiftBanner(
@@ -436,7 +426,7 @@ private fun TablesScreenCompactPreview() {
             shiftOpen = true,
             connected = true,
             busy = false,
-            onOpenTable = { _, _ -> Result.failure(IllegalStateException("preview")) },
+            onOpenTable = { Result.failure(IllegalStateException("preview")) },
             onEnterSession = {},
         )
     }

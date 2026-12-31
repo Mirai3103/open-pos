@@ -18,7 +18,6 @@ import com.laffy.openpos.feature.dinein.DineInController
 import com.laffy.openpos.feature.discount.ManualDiscountController
 import com.laffy.openpos.feature.pending.PendingOrdersController
 import com.laffy.openpos.feature.sales.SaleStore
-import com.laffy.openpos.feature.sales.rules.CheckoutIds
 import com.laffy.openpos.feature.shift.ShiftDetailStore
 import com.laffy.openpos.feature.shift.ShiftStore
 import kotlinx.coroutines.CoroutineScope
@@ -54,25 +53,20 @@ class AppContainer(context: Context) {
 
     val shiftStore: ShiftStore = ShiftStore(
         api = ::api,
+        commands = saleStore.commands,
         onShiftChanged = saleStore::applyShift,
     )
 
     val checkoutController: CheckoutController = CheckoutController(
         store = saleStore,
-        ids = CheckoutIds(::newRequestId),
-        scope = scope,
     )
 
     val dineInController: DineInController = DineInController(
         store = saleStore,
-        newId = ::newRequestId,
-        scope = scope,
     )
 
     val manualDiscountController: ManualDiscountController = ManualDiscountController(
         store = saleStore,
-        newId = ::newRequestId,
-        scope = scope,
     )
 
     val storeFeaturesStore: StoreFeaturesStore = StoreFeaturesStore(

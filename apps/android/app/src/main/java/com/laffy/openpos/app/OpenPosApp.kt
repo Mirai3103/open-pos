@@ -126,10 +126,10 @@ fun OpenPosApp(
     var closedShiftSummary by remember(serverUrl) { mutableStateOf<ClosedShiftDetail?>(null) }
     var managerApprovalVisible by remember(serverUrl) { mutableStateOf(false) }
 
-    val openTableAndEnter: suspend (List<String>, String) -> Result<ServiceSession> =
+    val openTableAndEnter: suspend (List<String>) -> Result<ServiceSession> =
         remember(container) {
-            { tableIds, requestId ->
-                container.dineInController.openTable(tableIds, requestId).onSuccess { session ->
+            { tableIds ->
+                container.dineInController.openTable(tableIds).onSuccess { session ->
                     container.saleStore.open(session.id)
                     container.saleStore.applySession(session)
                     activeTab = PosTab.SALES
@@ -419,7 +419,7 @@ private fun OpenPosApp(
     dineInState: DineInUiState,
     manualDiscountState: ManualDiscountUiState,
     salesActions: SalesActions,
-    onOpenTable: suspend (tableIds: List<String>, requestId: String) -> Result<ServiceSession>,
+    onOpenTable: suspend (tableIds: List<String>) -> Result<ServiceSession>,
     onEnterSession: (sessionId: String) -> Unit,
     onGoToShift: () -> Unit,
     onManagerApprovalVisibleChanged: (Boolean) -> Unit,

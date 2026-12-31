@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.ReconciliationDimension
@@ -43,12 +42,10 @@ import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ShiftReconciliation
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
-import com.laffy.openpos.feature.shift.rules.CloseShiftIntent
 import com.laffy.openpos.feature.shift.rules.DiscrepancyBuildResult
 import com.laffy.openpos.feature.shift.rules.DiscrepancyDimension
 import com.laffy.openpos.feature.shift.rules.DiscrepancyReason
 import com.laffy.openpos.feature.shift.rules.MAX_SHIFT_NOTE_LENGTH
-import com.laffy.openpos.feature.shift.rules.RetryableIntentId
 import com.laffy.openpos.feature.shift.rules.allowedReasonsForDimension
 import com.laffy.openpos.feature.shift.rules.buildDiscrepancyInputs
 import com.laffy.openpos.feature.shift.rules.codePointLength
@@ -93,7 +90,6 @@ fun CloseShiftDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val ids = remember(shiftId) { RetryableIntentId<CloseShiftIntent>(::newRequestId) }
     val latestReconciliation by rememberUpdatedState(reconciliation)
     val readiness = remember(reconciliation) { evaluateCloseReadiness(reconciliation) }
 
@@ -151,13 +147,6 @@ fun CloseShiftDialog(
         submitting = true
         clearError()
         scope.launch {
-            val intent = CloseShiftIntent(
-                shiftId = shiftId,
-                finalCashCountId = cashId,
-                finalQrObservationId = qrId,
-                discrepancies = emptyList(),
-            )
-            val requestId = ids.idFor(intent)
             when (
                 val result = store.closeShift(
                     shiftId = shiftId,
@@ -166,11 +155,9 @@ fun CloseShiftDialog(
                     discrepancies = emptyList(),
                     approverLoginCode = null,
                     managerPin = null,
-                    requestId = requestId,
                 )
             ) {
                 is ShiftCommandResult.Success -> {
-                    ids.reset()
                     submitting = false
                     onClosed(result.data)
                 }
@@ -387,13 +374,6 @@ fun CloseShiftDialog(
                         errorRes = R.string.error_shift_reconciliation_stale
                         ManagerApprovalOutcome.DismissWithError(R.string.error_shift_reconciliation_stale)
                     } else {
-                        val intent = CloseShiftIntent(
-                            shiftId = shiftId,
-                            finalCashCountId = snapshot.finalCashCountId,
-                            finalQrObservationId = snapshot.finalQrObservationId,
-                            discrepancies = snapshot.discrepancies,
-                        )
-                        val requestId = ids.idFor(intent)
                         when (
                             val result = store.closeShift(
                                 shiftId = shiftId,
@@ -402,11 +382,9 @@ fun CloseShiftDialog(
                                 discrepancies = snapshot.discrepancies,
                                 approverLoginCode = approverCode,
                                 managerPin = pin,
-                                requestId = requestId,
                             )
                         ) {
                             is ShiftCommandResult.Success -> {
-                                ids.reset()
                                 pendingClose = null
                                 showApproval = false
                                 onClosed(result.data)
