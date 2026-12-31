@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +45,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.tables.rules.FloorOccupant
 import com.laffy.openpos.feature.tables.rules.FloorStats
@@ -60,7 +58,6 @@ import com.laffy.openpos.ui.theme.JetBrainsMono
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
-import kotlinx.coroutines.launch
 
 /**
  * Dine-in floor view displaying KPI summary, no-shift warning, unassigned dine-in orders,
@@ -82,13 +79,10 @@ fun TablesScreen(
     shiftClosing: Boolean = false,
     onGoToShift: () -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
     val stats = remember(tables) { floorStats(tables) }
     val canOpenNew = shiftOpen == true && !shiftClosing && connected && !busy
 
     var openTableTargetId by remember { mutableStateOf<String?>(null) }
-    var openErrorRes by remember { mutableStateOf<Int?>(null) }
-    var opening by remember { mutableStateOf(false) }
     var pickerTableId by remember { mutableStateOf<String?>(null) }
 
     val pickerTable = remember(tables, pickerTableId) {
@@ -182,7 +176,6 @@ fun TablesScreen(
                                 when (table.state) {
                                     TableCardState.FREE -> {
                                         if (canOpenNew) {
-                                            openErrorRes = null
                                             openTableTargetId = table.id
                                         }
                                     }
@@ -205,38 +198,13 @@ fun TablesScreen(
 
     val targetTableId = openTableTargetId
     if (dialogsEnabled && targetTableId != null) {
-        OpenTableDialog(
+        OpenTableDialogHost(
             initialTableId = targetTableId,
             tables = tables,
-            busy = busy || opening,
-            errorRes = openErrorRes,
-            onConfirm = { selectedIds ->
-                if (opening || busy || selectedIds.isEmpty()) return@OpenTableDialog
-                opening = true
-                openErrorRes = null
-                scope.launch {
-                    val result = try {
-                        onOpenTable(selectedIds)
-                    } finally {
-                        opening = false
-                    }
-                    result.fold(
-                        onSuccess = {
-                            openTableTargetId = null
-                            openErrorRes = null
-                        },
-                        onFailure = { error ->
-                            openErrorRes = messageRes(error)
-                        },
-                    )
-                }
-            },
-            onDismiss = {
-                if (!opening) {
-                    openTableTargetId = null
-                    openErrorRes = null
-                }
-            },
+            externalBusy = busy,
+            onOpenTable = onOpenTable,
+            onSuccess = { openTableTargetId = null },
+            onDismiss = { openTableTargetId = null },
         )
     }
 
@@ -251,7 +219,6 @@ fun TablesScreen(
             onOpenNew = {
                 val id = pickerTable.id
                 pickerTableId = null
-                openErrorRes = null
                 openTableTargetId = id
             },
             onDismiss = { pickerTableId = null },

@@ -23,10 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.sales.rules.ServiceMode
-import com.laffy.openpos.feature.sales.rules.sessionTableLabel
+import com.laffy.openpos.feature.sales.rules.SessionPanelModel
 import com.laffy.openpos.feature.sales.ui.CompactTextAction
+import com.laffy.openpos.feature.sales.ui.OrderPanelActions
 import com.laffy.openpos.ui.theme.JetBrainsMono
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
@@ -38,27 +38,16 @@ import com.laffy.openpos.ui.theme.PosTheme
  */
 @Composable
 fun DineInHeader(
-    session: ServiceSession,
-    modeLocked: Boolean,
-    connected: Boolean,
-    busy: Boolean,
-    onSelectMode: (ServiceMode) -> Unit,
-    onNewOrder: () -> Unit,
-    onChangeTables: () -> Unit,
-    onMerge: () -> Unit,
+    model: SessionPanelModel.DineIn,
+    actions: OrderPanelActions,
     modifier: Modifier = Modifier,
-    showClearDraft: Boolean = false,
-    onClearDraft: () -> Unit = {},
-    showAddOrderNote: Boolean = false,
-    orderNoteEnabled: Boolean = false,
-    onEditOrderNoteClick: () -> Unit = {},
 ) {
-    val hasTables = session.tables.any { it.name.isNotBlank() }
-    val tableLabel = sessionTableLabel(session)
+    val hasTables = model.hasNamedTables
+    val tableLabel = model.tableLabel
     val tableActionLabel = stringResource(
         if (hasTables) R.string.dine_in_change_table else R.string.dine_in_select_table,
     )
-    val number = session.serviceNumber?.takeIf { it.isNotBlank() } ?: "—"
+    val number = model.serviceNumber?.takeIf { it.isNotBlank() } ?: "—"
     val rawSubtitle = stringResource(R.string.dine_in_subtitle, number)
     val subtitle = buildAnnotatedString {
         val token = "#$number"
@@ -73,7 +62,7 @@ fun DineInHeader(
             append(rawSubtitle)
         }
     }
-    val tableControlsEnabled = connected && !busy
+    val tableControlsEnabled = model.connected && !model.effectiveBusy
 
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -88,14 +77,14 @@ fun DineInHeader(
     ) {
         ServiceModeSwitch(
             mode = ServiceMode.DINE_IN,
-            locked = modeLocked,
+            locked = model.modeLocked,
             enabled = tableControlsEnabled,
-            onSelectMode = onSelectMode,
+            onSelectMode = actions.onSelectMode,
             trailing = {
                 CompactTextAction(
                     text = stringResource(R.string.sales_action_new_order),
-                    onClick = onNewOrder,
-                    enabled = !busy,
+                    onClick = actions.onNewOrder,
+                    enabled = !model.effectiveBusy,
                 )
             },
         )
@@ -117,7 +106,7 @@ fun DineInHeader(
                     .clickable(
                         enabled = tableControlsEnabled,
                         role = Role.Button,
-                        onClick = onChangeTables,
+                        onClick = actions.onChangeTablesClick,
                     ),
             ) {
                 Row(
@@ -161,7 +150,7 @@ fun DineInHeader(
                     .clickable(
                         enabled = tableControlsEnabled,
                         role = Role.Button,
-                        onClick = onMerge,
+                        onClick = actions.onMergeClick,
                     ),
             ) {
                 Box(
@@ -181,7 +170,7 @@ fun DineInHeader(
                 }
             }
 
-            if (showClearDraft) {
+            if (model.showClearDraft) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -198,7 +187,7 @@ fun DineInHeader(
                         .clickable(
                             enabled = tableControlsEnabled,
                             role = Role.Button,
-                            onClick = onClearDraft,
+                            onClick = actions.onClearDraftClick,
                         ),
                 ) {
                     Box(
@@ -235,11 +224,11 @@ fun DineInHeader(
                     .weight(1f)
                     .padding(start = PosSpacing.xs),
             )
-            if (showAddOrderNote) {
+            if (model.showOrderNoteAdd) {
                 CompactTextAction(
                     text = stringResource(R.string.order_note_add),
-                    onClick = onEditOrderNoteClick,
-                    enabled = orderNoteEnabled,
+                    onClick = actions.onEditOrderNoteClick,
+                    enabled = model.canAct,
                 )
             }
         }
