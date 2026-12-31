@@ -83,6 +83,7 @@ export function TableOrdersView({
 
   const { confirmed_total_vnd, pending_total_vnd, discount_vnd, paid_vnd, unpaid_balance_vnd } = status.totals;
   const grandEstimatedVnd = confirmed_total_vnd + pending_total_vnd;
+  const isFullyPaid = paid_vnd > 0 && unpaid_balance_vnd === 0 && !hasPending;
   const hasQr = status.vietqr !== null;
   const showQr = hasQr && (status.bill_request.open || qrRevealed);
   const billRequestedTime = status.bill_request.created_at
@@ -398,7 +399,19 @@ export function TableOrdersView({
             </div>
           )}
 
-          {status.bill_request.open ? (
+          {isFullyPaid ? (
+            <div
+              role="status"
+              className="px-4 py-3.5 rounded-card bg-success-container border border-success/25 text-on-success-container flex items-center gap-3"
+            >
+              <CheckCircle2
+                className="w-5 h-5 text-success shrink-0"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <p className="font-label text-label-md text-pretty">Đã thanh toán đủ. Cảm ơn bạn!</p>
+            </div>
+          ) : status.bill_request.open ? (
             <div
               role="status"
               className="px-4 py-3.5 rounded-card bg-success-container border border-success/25 text-on-success-container flex items-start gap-3"

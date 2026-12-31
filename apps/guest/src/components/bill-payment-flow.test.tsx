@@ -12,7 +12,7 @@ const vietqr = {
   amount_vnd: 85_000,
 };
 
-function render({ open = false, qrRevealed = false, hasQr = true } = {}) {
+function render({ open = false, qrRevealed = false, hasQr = true, paidVnd = 0 } = {}) {
   const status: GuestTableStatusResponse = {
     table_name: "Bàn 07",
     feature_enabled: true,
@@ -49,8 +49,8 @@ function render({ open = false, qrRevealed = false, hasQr = true } = {}) {
       confirmed_total_vnd: 85_000,
       pending_total_vnd: 0,
       discount_vnd: 0,
-      paid_vnd: 0,
-      unpaid_balance_vnd: 85_000,
+      paid_vnd: paidVnd,
+      unpaid_balance_vnd: 85_000 - paidVnd,
     },
     bill_request: { open, created_at: open ? "2026-12-28T05:00:00Z" : null },
     vietqr: hasQr ? vietqr : null,
@@ -97,5 +97,22 @@ describe("bill request and VietQR as one step", () => {
 
     expect(html).toContain("Gọi nhân viên thanh toán");
     expect(html).not.toContain("Hiện mã QR");
+  });
+
+  it("confirms payment instead of calling staff once the bill is fully paid", () => {
+    for (const open of [false, true]) {
+      const html = render({ open, hasQr: false, paidVnd: 85_000 });
+
+      expect(html).toContain("Đã thanh toán đủ");
+      expect(html).not.toContain("Gọi nhân viên thanh toán");
+      expect(html).not.toContain("Đã báo nhân viên");
+    }
+  });
+
+  it("still lets the guest call staff when only part of the bill is paid", () => {
+    const html = render({ hasQr: false, paidVnd: 40_000 });
+
+    expect(html).toContain("Gọi nhân viên thanh toán");
+    expect(html).not.toContain("Đã thanh toán đủ");
   });
 });
