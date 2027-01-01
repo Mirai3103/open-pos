@@ -139,7 +139,7 @@ export function OrderNoteField({
           placeholder="Nhập ghi chú cho toàn đơn (để trống để xóa)..."
           aria-label="Ghi chú đơn"
           aria-invalid={shownError ? true : undefined}
-          className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+          className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
         />
         {shownError && (
           <p role="alert" className="text-2xs font-semibold text-destructive">
@@ -151,14 +151,14 @@ export function OrderNoteField({
             type="button"
             disabled={isPending}
             onClick={cancelEditing}
-            className="h-8 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground hover:bg-muted disabled:opacity-50"
+            className="h-8 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
           >
             Hủy
           </button>
           <button
             type="submit"
             disabled={isDisabled || isOverLimit}
-            className="h-8 rounded-lg bg-primary px-3 text-2xs font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+            className="h-8 rounded-lg bg-primary px-3 text-2xs font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
           >
             {isPending ? "Đang lưu..." : "Lưu"}
           </button>
@@ -198,7 +198,7 @@ export function OrderNoteField({
           disabled={isDisabled}
           onClick={startEditing}
           aria-label={currentNote ? "Sửa ghi chú đơn" : "Thêm ghi chú đơn"}
-          className="shrink-0 font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-[48px] pointer-coarse:min-w-[48px]"
         >
           {currentNote ? "Sửa" : "+ Thêm"}
         </button>

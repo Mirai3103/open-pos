@@ -165,6 +165,7 @@ export function CloseShiftDialog({ shift, isOpen, onClose, onClosed }: CloseShif
                     </div>
 
                     <select
+                      aria-label={`Lý do chênh lệch ${dimLabel}`}
                       value={reasons[dimKey] || getDefaultReasonForDimension(dim.dimension)}
                       onChange={(e) =>
                         setReasons({
@@ -172,7 +173,7 @@ export function CloseShiftDialog({ shift, isOpen, onClose, onClosed }: CloseShif
                           [dimKey]: e.target.value as ShiftCloseDiscrepancyInputReason,
                         })
                       }
-                      className="w-full h-11 px-2.5 rounded-lg border border-input bg-background text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="w-full h-12 min-h-[48px] px-2.5 rounded-lg border border-input bg-background text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {allowedReasons.map((k) => (
                         <option key={k} value={k}>
@@ -183,10 +184,11 @@ export function CloseShiftDialog({ shift, isOpen, onClose, onClosed }: CloseShif
 
                     {reasons[dimKey] === "OTHER" ? (
                       <Input
+                        aria-label={`Mô tả chênh lệch ${dimLabel}`}
                         value={notes[dimKey] || ""}
                         onChange={(e) => setNotes({ ...notes, [dimKey]: e.target.value })}
                         placeholder="Mô tả nguyên nhân chênh lệch (bắt buộc)..."
-                        className="h-11 text-xs border-warning/60 focus-visible:border-warning focus-visible:ring-warning"
+                        className="h-12 min-h-[48px] text-xs border-warning/60 focus-visible:border-warning focus-visible:ring-warning"
                         autoFocus
                       />
                     ) : (
@@ -211,15 +213,15 @@ export function CloseShiftDialog({ shift, isOpen, onClose, onClosed }: CloseShif
 
         {error && <p role="alert" className="text-xs text-destructive text-center font-medium">{error}</p>}
 
-        <div className="flex items-center gap-3 mt-2">
-          <Button type="button" variant="outline" onClick={onClose} className="w-1/2 h-12 rounded-xl">
+        <div className="flex flex-col gap-2.5 mt-2">
+          <Button type="button" variant="outline" onClick={onClose} className="w-full h-12 rounded-xl">
             Huỷ
           </Button>
           <Button
             type="button"
             onClick={handleClose}
             disabled={isPending || needsCashRecount || needsQrRecheck}
-            className="w-1/2 h-12 rounded-xl font-bold shadow-sm"
+            className="h-auto min-h-[48px] w-full rounded-xl py-2.5 font-bold leading-snug whitespace-normal shadow-sm"
           >
             <Lock className="w-4 h-4 mr-1.5" />
             {isPending

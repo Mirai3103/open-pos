@@ -84,7 +84,7 @@ export function ChartMetricSwitch<T extends string>({
             aria-checked={active}
             onClick={() => onChange(opt.key)}
             className={cn(
-              "min-h-[32px] rounded-md px-2.5 text-2xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "min-h-[48px] rounded-md px-2.5 text-2xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
                 ? "bg-card text-foreground shadow-2xs"
                 : "text-muted-foreground hover:text-foreground",

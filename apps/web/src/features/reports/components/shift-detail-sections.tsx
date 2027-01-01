@@ -559,7 +559,7 @@ export function ShiftCategoriesTable({
                             type="button"
                             onClick={() => toggleCategory(key)}
                             aria-expanded={isExpanded}
-                            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 text-left hover:text-primary"
+                            className="inline-flex min-h-[48px] cursor-pointer items-center gap-1.5 text-left hover:text-primary"
                           >
                             {isExpanded ? (
                               <ChevronDown aria-hidden className="h-4 w-4 shrink-0" />

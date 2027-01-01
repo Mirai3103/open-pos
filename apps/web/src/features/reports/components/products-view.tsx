@@ -440,7 +440,7 @@ export function ProductsPanel({
                                     type="button"
                                     aria-expanded={expanded}
                                     onClick={() => toggleExpand(key)}
-                                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-1 text-left font-semibold text-foreground transition outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="inline-flex min-h-[48px] items-center gap-1.5 rounded-lg px-1 text-left font-semibold text-foreground transition outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                                   >
                                     {expanded ? (
                                       <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />

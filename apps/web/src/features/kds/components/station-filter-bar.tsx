@@ -70,7 +70,7 @@ export function StationFilterBar({
         aria-pressed={active === null}
         onClick={() => onSelect(null, null)}
         className={cn(
-          "min-h-[40px] h-10 px-4 rounded-xl text-xs font-semibold transition flex items-center gap-2 cursor-pointer shrink-0",
+          "min-h-[48px] h-12 px-4 rounded-xl text-xs font-semibold transition flex items-center gap-2 cursor-pointer shrink-0",
           active === null
             ? "bg-selected text-selected-foreground border border-selected shadow-xs font-bold"
             : "text-muted-foreground hover:text-foreground hover:bg-card/60",
@@ -101,7 +101,7 @@ export function StationFilterBar({
             aria-pressed={isActive}
             onClick={() => onSelect(item.key, item.stationId)}
             className={cn(
-              "min-h-[40px] h-10 px-4 rounded-xl text-xs font-semibold transition flex items-center gap-2 cursor-pointer shrink-0",
+              "min-h-[48px] h-12 px-4 rounded-xl text-xs font-semibold transition flex items-center gap-2 cursor-pointer shrink-0",
               isActive
                 ? "bg-selected text-selected-foreground border border-selected shadow-xs font-bold"
                 : "text-muted-foreground hover:text-foreground hover:bg-card/60",

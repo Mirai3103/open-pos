@@ -188,7 +188,7 @@ export function DraftItemRow({
                 type="button"
                 disabled={disabled}
                 onClick={() => onEditDiscount(item)}
-                className="font-semibold text-primary hover:underline disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center px-1 font-semibold text-primary hover:underline disabled:opacity-50 pointer-coarse:min-h-[48px]"
               >
                 + Giảm giá
               </button>

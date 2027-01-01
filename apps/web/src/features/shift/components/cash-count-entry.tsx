@@ -143,7 +143,7 @@ export function CashCountEntrySection({
             type="button"
             variant="outline"
             onClick={onQuickFill}
-            className="min-h-[44px] h-11 rounded-xl border-primary/40 bg-card px-3 text-xs font-bold text-primary hover:bg-primary-soft"
+            className="min-h-[48px] h-12 rounded-xl border-primary/40 bg-card px-3 text-xs font-bold text-primary hover:bg-primary-soft"
           >
             Điền bằng dự kiến
           </Button>
@@ -152,17 +152,16 @@ export function CashCountEntrySection({
 
       {showGuided && (
         <div
-          role="tablist"
+          role="group"
           aria-label="Chế độ nhập tiền mặt"
           className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/50 p-1"
         >
           <button
             type="button"
-            role="tab"
-            aria-selected={effectiveMode === "quick"}
+            aria-pressed={effectiveMode === "quick"}
             onClick={() => onModeChange("quick")}
             className={cn(
-              "min-h-[44px] rounded-lg px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "min-h-[48px] rounded-lg px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               effectiveMode === "quick"
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground",
@@ -172,11 +171,10 @@ export function CashCountEntrySection({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={effectiveMode === "denomination"}
+            aria-pressed={effectiveMode === "denomination"}
             onClick={() => onModeChange("denomination")}
             className={cn(
-              "min-h-[44px] rounded-lg px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "min-h-[48px] rounded-lg px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               effectiveMode === "denomination"
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground",

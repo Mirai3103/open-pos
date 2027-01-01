@@ -325,7 +325,7 @@ export function PaymentDialog({
                       onPrintPreCheck();
                     }}
                     disabled={isSubmitting}
-                    className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition cursor-pointer"
+                    className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition cursor-pointer pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
                   >
                     <Receipt aria-hidden className="h-3.5 w-3.5" />
                     <span>In tạm tính</span>

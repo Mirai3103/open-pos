@@ -10,6 +10,26 @@ export const ERROR_MESSAGES: Record<string, string> = {
   TOO_MANY_REQUESTS: "Bạn thử quá nhiều lần. Chờ một lát rồi thử lại.",
   INTERNAL_ERROR: "Máy chủ gặp sự cố. Báo quản lý nếu tình trạng tiếp diễn.",
   EMPTY_RESPONSE: "Máy chủ trả về dữ liệu rỗng.",
+  SALES_SHIFT_ALREADY_OPEN: "Đã có ca đang mở. Đóng ca hiện tại trước khi mở ca mới.",
+  SALES_SHIFT_ALREADY_CLOSING: "Ca đang trong quá trình kết ca.",
+  SALES_SHIFT_ALREADY_CLOSED: "Ca này đã kết thúc.",
+  SALES_SHIFT_NOT_FOUND: "Không tìm thấy ca làm việc.",
+  SHIFT_ACTIVE_SERVICE_SESSION:
+    "Ca còn phiên phục vụ đang mở. Hoàn tất hoặc đóng các phiên đó trước khi kết ca.",
+  SHIFT_AWAITING_SUBMISSION:
+    "Ca còn phiên phục vụ chưa gửi bếp. Gửi hoặc huỷ đơn nháp trước khi kết ca.",
+  SHIFT_UNSETTLED_CHECK:
+    "Ca còn hóa đơn chưa tất toán. Thu đủ tiền hoặc huỷ hóa đơn trước khi kết ca.",
+  SHIFT_PENDING_REFUND: "Ca còn yêu cầu hoàn tiền chưa xử lý.",
+  SHIFT_UNRESOLVED_CORRECTION: "Ca còn thao tác hoàn tác chưa được Quản lý duyệt.",
+  SHIFT_RECONCILIATION_NOT_STARTED:
+    'Ca chưa bắt đầu đối soát. Bấm "Kiểm tiền & Kết ca" để bắt đầu.',
+  SHIFT_RECONCILIATION_ATTEMPT_NOT_FOUND:
+    "Không tìm thấy lần kiểm đếm đã gửi. Vui lòng tải lại và thử lại.",
+  SHIFT_RECONCILIATION_STALE:
+    "Số liệu đối soát vừa thay đổi. Vui lòng tải lại và kiểm tra lại trước khi kết ca.",
+  SHIFT_RECONCILIATION_SOURCE_CHANGED:
+    "Số liệu ca thay đổi trong lúc đối soát. Vui lòng tải lại để xem số mới nhất.",
   SHIFT_CASH_RECOUNT_REQUIRED: "Ca có chênh lệch tiền mặt cần ít nhất 2 lần kiểm đếm trước khi đóng ca.",
   SHIFT_QR_RECHECK_REQUIRED: "Ca có chênh lệch VietQR cần ít nhất 2 lần cập nhật đối soát trước khi đóng ca.",
   SHIFT_DISCREPANCY_REASON_REQUIRED: "Vui lòng chọn lý do cho tất cả các khoản chênh lệch.",

@@ -251,7 +251,7 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
                     aria-label={`Giảm số lượng ${item.item_name}`}
                     disabled={qty <= 1 || isConfirming || isRejecting}
                     onClick={() => updateItemQuantity(itemId, qty - 1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-foreground transition hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-lg border border-border bg-card text-foreground transition hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Minus className="size-4" />
                   </button>
@@ -263,7 +263,7 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
                     aria-label={`Tăng số lượng ${item.item_name}`}
                     disabled={qty >= MAX_GUEST_ITEM_QUANTITY || isConfirming || isRejecting}
                     onClick={() => updateItemQuantity(itemId, qty + 1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-foreground transition hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-lg border border-border bg-card text-foreground transition hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Plus className="size-4" />
                   </button>
@@ -272,7 +272,7 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
                     aria-label={`Xóa ${item.item_name}`}
                     disabled={isConfirming || isRejecting}
                     onClick={() => updateItemQuantity(itemId, 0)}
-                    className="ml-1 inline-flex h-9 items-center gap-1 rounded-lg border border-destructive/30 bg-destructive-soft px-2.5 text-xs font-semibold text-destructive transition hover:bg-destructive/20 disabled:opacity-40"
+                    className="ml-1 inline-flex h-12 min-h-[48px] items-center gap-1 rounded-lg border border-destructive/30 bg-destructive-soft px-2.5 text-xs font-semibold text-destructive transition hover:bg-destructive/20 disabled:opacity-40"
                   >
                     <Trash2 className="size-3.5" />
                     <span>Xóa</span>
@@ -310,7 +310,7 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
         <div className="rounded-xl border border-warning/35 bg-warning-soft/60 p-3 space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-warning">
             <Layers className="size-4 shrink-0" />
-            <span>Bàn đang có nhiều phiên — chọn phiên để ghép đơn:</span>
+            <span>Bàn đang có nhiều phiên. Chọn phiên để ghép đơn:</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {activeSessions.map((session) => {
@@ -459,6 +459,7 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
                   Ghi chú lý do <span className="text-destructive">*</span>
                 </label>
                 <Textarea
+                  aria-label="Ghi chú lý do từ chối"
                   value={rejectNote}
                   onChange={(e) => {
                     setRejectNote(e.target.value);
@@ -494,7 +495,7 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
                 size="sm"
                 disabled={!canSubmitReject}
                 onClick={() => void handleReject()}
-                className="min-h-[36px] rounded-xl font-bold"
+                className="min-h-[48px] rounded-xl font-bold"
               >
                 {isRejecting ? (
                   <>

@@ -23,7 +23,7 @@ export function SaveProgress({ results }: { results: StepResult[] | null }): Rea
             )}
             <span className={r.status === "pending" ? "text-muted-foreground" : "text-foreground"}>
               {r.label}
-              {r.error && <span className="font-semibold text-destructive"> — {r.error}</span>}
+              {r.error && <span className="font-semibold text-destructive">: {r.error}</span>}
             </span>
           </li>
         ))}

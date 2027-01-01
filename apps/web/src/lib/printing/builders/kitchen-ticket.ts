@@ -290,7 +290,7 @@ export function buildKitchenTicketDocuments(input: KitchenTicketBuildInput): Pri
     );
 
     const docTitle = group.stationName
-      ? `${fullContextTitle} — ${group.stationName} (${serviceHeadline})`
+      ? `${fullContextTitle}: ${group.stationName} (${serviceHeadline})`
       : `${fullContextTitle} (${serviceHeadline})`;
 
     return {
@@ -315,7 +315,7 @@ export function buildSampleKitchenTicketDocuments(
   occurredAt: Date = new Date(),
 ): PrintDocument[] {
   return buildKitchenTicketDocuments({
-    storeName: "Open POS — In thử",
+    storeName: "Open POS - In thử",
     orderId: "sample",
     serviceNumber: 12,
     serviceMode: "DINE_IN",

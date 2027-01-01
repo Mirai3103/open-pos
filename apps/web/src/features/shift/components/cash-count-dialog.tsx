@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/modal";
 import { CashCountEntrySection, useCashCountEntry } from "./cash-count-entry";
 import { cashCountAmountCommand } from "@/features/shift/lib/shift-reconciliation";
 import { useRecordCashCount } from "@/features/shift/api/use-shift";
+import { messageForError } from "@/lib/error-messages";
 import { useRetryableRequestId } from "@/lib/command";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 
@@ -54,7 +55,7 @@ export function CashCountDialog({
       onClose();
     } catch (err: unknown) {
       playError();
-      entry.setError(err instanceof Error ? err.message : "Không thể ghi nhận kiểm đếm lại");
+      entry.setError(messageForError(err));
     }
   };
 

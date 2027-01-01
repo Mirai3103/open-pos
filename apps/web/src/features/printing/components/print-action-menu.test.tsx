@@ -43,6 +43,6 @@ describe("PrintActionMenu", () => {
       />,
     );
     expect(html).toContain("In lại phiếu bếp");
-    expect(html).toContain("Chọn quầy — In lại phiếu bếp");
+    expect(html).toContain("Chọn quầy: In lại phiếu bếp");
   });
 });

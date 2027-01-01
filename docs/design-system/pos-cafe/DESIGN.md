@@ -405,7 +405,7 @@ The top bar's Brand slot carries `<BrandLogo variant="mark">`.
 ## Anti-Patterns & Strict Exclusions
 
 - **NO Emojis:** Prohibited across all UI text, labels, badges, and alerts. Use SVG icons (Lucide) exclusively.
-- **NO Em-Dashes:** Banned across the entire codebase and documentation. Use hyphens (-), colons, or parentheses.
+- **NO Em-Dashes:** Banned across the entire codebase and documentation. Use hyphens (-), colons, or parentheses. Two uses are pinned and exempt: the non-fiscal disclaimer "Phiếu nội bộ — Không có giá trị thay thế hóa đơn GTGT" (PRODUCT.md product truth) and `—` as the empty-value placeholder in tables and fields.
 - **NO AI-Purple/Neon Aesthetics:** No purple button glows, no dark-purple gradients, no cyber neon highlights.
 - **NO Sub-48px Touch Targets:** All touchable elements (buttons, chips, steppers, inputs) must maintain `>= 48px` minimum dimensions.
 - **NO Fractional VND Formatting:** Vietnamese currency has no decimal points. Never format as `35.00 đ`; always format as whole integer `35.000 đ`.

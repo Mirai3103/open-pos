@@ -85,7 +85,7 @@ export function AuditEventRow({ event, expanded, onToggle }: AuditEventRowProps)
         onClick={() => {
           if (event.id) onToggle(event.id);
         }}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition hover:bg-muted active:scale-[0.995]"
+        className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-sm transition hover:bg-muted active:scale-[0.995]"
       >
         <span className="w-40 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
           {formatAuditTimestamp(event.occurred_at)}

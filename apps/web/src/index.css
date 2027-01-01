@@ -1,16 +1,12 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* Weights used by the UI: Be 400/500/600/700 (800 → 700), mono 400/500/600/700, Cormorant 600 display. */
-@import "@fontsource/be-vietnam-pro/400.css";
-@import "@fontsource/be-vietnam-pro/500.css";
-@import "@fontsource/be-vietnam-pro/600.css";
-@import "@fontsource/be-vietnam-pro/700.css";
-@import "@fontsource/jetbrains-mono/400.css";
-@import "@fontsource/jetbrains-mono/500.css";
-@import "@fontsource/jetbrains-mono/600.css";
-@import "@fontsource/jetbrains-mono/700.css";
-@import "@fontsource/cormorant-garamond/600.css";
+/*
+ * Weights used by the UI: Be 400/500/600/700, mono 400/500/600/700,
+ * Cormorant 600 display. `fonts.css` declares only the vietnamese + latin
+ * subsets (woff2) so login does not download latin-ext / cyrillic / greek.
+ */
+@import "./fonts.css";
 @import "./lib/printing/print.css";
 
 @custom-variant dark (&:is(.dark *));

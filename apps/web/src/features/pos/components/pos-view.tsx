@@ -472,7 +472,7 @@ export function PosView() {
         variant="outline"
         size="sm"
         onClick={() => printFeedback.printPaidReceipt()}
-        className="h-10 min-h-[40px] rounded-xl gap-1.5 font-semibold cursor-pointer"
+        className="h-10 min-h-[40px] rounded-xl gap-1.5 font-semibold cursor-pointer pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
       >
         <Printer aria-hidden className="h-3.5 w-3.5" />
         <span>
@@ -520,7 +520,7 @@ export function PosView() {
             variant="outline"
             size="sm"
             onClick={() => printFeedback.printPostSubmitLabels()}
-            className="h-10 min-h-[40px] rounded-xl gap-1.5 font-semibold cursor-pointer"
+            className="h-10 min-h-[40px] rounded-xl gap-1.5 font-semibold cursor-pointer pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
           >
             <Tag aria-hidden className="h-3.5 w-3.5" />
             <span>
@@ -736,7 +736,7 @@ export function PosView() {
             variant="outline"
             size="sm"
             onClick={() => printFeedback.printPostCancelTicket()}
-            className="h-9 rounded-xl gap-1.5 font-semibold cursor-pointer"
+            className="h-9 rounded-xl gap-1.5 font-semibold cursor-pointer pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
           >
             <Printer aria-hidden className="h-3.5 w-3.5" />
             <span>In phiếu hủy bếp</span>

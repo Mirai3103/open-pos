@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { useRecordQRObservation } from "@/features/shift/api/use-shift";
+import { messageForError } from "@/lib/error-messages";
 import {
   clampQuickFillVnd,
   parseWholeVnd,
@@ -71,7 +72,7 @@ export function QRObservationDialog({
       onClose();
     } catch (err: unknown) {
       playError();
-      setError(err instanceof Error ? err.message : "Lỗi ghi nhận quan sát VietQR");
+      setError(messageForError(err));
     }
   };
 
@@ -107,7 +108,7 @@ export function QRObservationDialog({
               type="button"
               variant="outline"
               onClick={handleQuickFill}
-              className="min-h-[40px] h-10 rounded-xl border-primary/40 bg-card px-3 text-xs font-bold text-primary hover:bg-primary-soft"
+              className="min-h-[48px] h-12 rounded-xl border-primary/40 bg-card px-3 text-xs font-bold text-primary hover:bg-primary-soft"
             >
               Điền theo dự kiến
             </Button>

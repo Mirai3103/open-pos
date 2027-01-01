@@ -83,7 +83,7 @@ export function WorkspacePicker() {
   };
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-background font-sans select-none">
+    <div className="flex min-h-full w-full flex-col bg-background font-sans select-none">
       <AuthHeader stationSubtitle="Chọn trạm làm việc" />
 
       <main className="flex flex-1 items-center justify-center p-4 sm:p-6 md:p-8">
@@ -205,7 +205,7 @@ export function WorkspacePicker() {
                 onSettled: () => void navigate({ to: "/auth/login" }),
               })
             }
-            className="mt-2 h-10 w-full rounded-xl font-sans text-sm font-semibold text-muted-foreground hover:text-foreground"
+            className="mt-2 h-12 min-h-[48px] w-full rounded-xl font-sans text-sm font-semibold text-muted-foreground hover:text-foreground"
           >
             <LogOut aria-hidden className="mr-1.5 size-4" />
             <span>{signOut.isPending ? "Đang đăng xuất..." : "Đăng xuất"}</span>

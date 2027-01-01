@@ -188,7 +188,7 @@ export function ShiftsPanel({
   const { revenueRows, diffRows } = buildShiftChartData(shifts);
   const capNote =
     shifts.length > MAX_CHART_SHIFTS
-      ? `Hiển thị ${MAX_CHART_SHIFTS} ca gần nhất — chuyển sang Bảng để xem toàn bộ ${shifts.length} ca.`
+      ? `Hiển thị ${MAX_CHART_SHIFTS} ca gần nhất. Chuyển sang Bảng để xem toàn bộ ${shifts.length} ca.`
       : undefined;
   const handleShiftPointClick = onSelectShift
     ? (datum: TimeSeriesDatum) => {

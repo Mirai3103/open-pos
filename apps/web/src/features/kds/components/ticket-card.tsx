@@ -248,7 +248,7 @@ export function TicketCard({
                   disabled={busy}
                   title="In 1 tem"
                   aria-label={`In 1 tem ${unit.itemName} #${unit.unitNumber}`}
-                  className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl border border-border bg-muted hover:bg-primary-soft hover:border-primary/30 hover:text-primary text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="h-12 w-12 min-h-[48px] min-w-[48px] rounded-xl border border-border bg-muted hover:bg-primary-soft hover:border-primary/30 hover:text-primary text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   <Tag className="h-4 w-4" />
                 </button>
@@ -260,7 +260,7 @@ export function TicketCard({
                   disabled={busy}
                   title="Huỷ món (lỗi pha chế, không đạt, khách yêu cầu...)"
                   aria-label="Huỷ món"
-                  className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl border border-border bg-muted hover:bg-destructive-soft hover:border-destructive/30 hover:text-destructive text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="h-12 w-12 min-h-[48px] min-w-[48px] rounded-xl border border-border bg-muted hover:bg-destructive-soft hover:border-destructive/30 hover:text-destructive text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -272,7 +272,7 @@ export function TicketCard({
                   disabled={busy}
                   title="Hoàn tác thao tác gần nhất (cần Quản lý duyệt)"
                   aria-label="Hoàn tác thao tác"
-                  className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl border border-border bg-muted hover:bg-border hover:text-foreground text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="h-12 w-12 min-h-[48px] min-w-[48px] rounded-xl border border-border bg-muted hover:bg-border hover:text-foreground text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   <Undo2 className="h-4 w-4" />
                 </button>

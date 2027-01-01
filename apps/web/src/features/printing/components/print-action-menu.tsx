@@ -17,14 +17,14 @@ export interface PrintActionMenuProps {
 }
 
 const SIZE_CLASSES = {
-  xs: "h-8 px-2.5 text-2xs rounded-lg",
-  sm: "h-10 min-h-[40px] px-3 text-xs rounded-xl",
+  xs: "h-12 min-h-[48px] px-2.5 text-2xs rounded-lg",
+  sm: "h-12 min-h-[48px] px-3 text-xs rounded-xl",
   md: "h-12 min-h-[48px] px-3.5 text-xs sm:text-sm rounded-xl",
 } as const;
 
 const CHEVRON_SIZE_CLASSES = {
-  xs: "h-8 w-7 rounded-r-lg",
-  sm: "h-10 min-h-[40px] w-8 rounded-r-xl",
+  xs: "h-12 min-h-[48px] w-9 rounded-r-lg",
+  sm: "h-12 min-h-[48px] w-10 rounded-r-xl",
   md: "h-12 min-h-[48px] w-9 rounded-r-xl",
 } as const;
 
@@ -99,7 +99,7 @@ export function PrintActionMenu({
         <PopoverTrigger
           type="button"
           disabled={disabled}
-          aria-label={`Chọn quầy — ${label}`}
+          aria-label={`Chọn quầy: ${label}`}
           onClick={stop}
           className={cn(
             "inline-flex items-center justify-center border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-ring",

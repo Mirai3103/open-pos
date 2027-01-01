@@ -207,7 +207,7 @@ export function PendingOrdersView({
           <button
             type="button"
             onClick={() => void print.printCompletedSaleReceipt(notice.sale!)}
-            className="ml-1 inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-card/20 px-2.5 text-xs font-bold hover:bg-card/30 cursor-pointer"
+            className="ml-1 inline-flex min-h-[48px] shrink-0 items-center gap-1 rounded-lg bg-card/20 px-2.5 text-xs font-bold hover:bg-card/30 cursor-pointer"
           >
             <Printer aria-hidden className="h-3.5 w-3.5" />
             <span>In hóa đơn</span>
@@ -217,7 +217,7 @@ export function PendingOrdersView({
           type="button"
           onClick={() => setNotice(null)}
           aria-label="Đóng thông báo"
-          className="ml-1 inline-flex min-h-[36px] shrink-0 items-center px-1.5 opacity-80 hover:opacity-100 underline cursor-pointer"
+          className="ml-1 inline-flex min-h-[48px] shrink-0 items-center px-1.5 opacity-80 hover:opacity-100 underline cursor-pointer"
         >
           Đóng
         </button>
@@ -260,7 +260,7 @@ export function PendingOrdersView({
               type="button"
               variant="outline"
               onClick={() => void activeSessions.refetch()}
-              className="min-h-[44px] rounded-xl font-semibold gap-1.5 cursor-pointer"
+              className="min-h-[48px] rounded-xl font-semibold gap-1.5 cursor-pointer"
             >
               <RefreshCw
                 aria-hidden
@@ -289,7 +289,7 @@ export function PendingOrdersView({
                     aria-pressed={active}
                     onClick={() => setModeFilter(option.value)}
                     className={cn(
-                      "min-h-[36px] rounded-lg px-3 text-xs font-semibold transition cursor-pointer",
+                      "min-h-[48px] rounded-lg px-3 text-xs font-semibold transition cursor-pointer",
                       active
                         ? "bg-card text-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground",
@@ -317,7 +317,7 @@ export function PendingOrdersView({
                     aria-pressed={active}
                     onClick={() => setStatusFilter(option.value)}
                     className={cn(
-                      "min-h-[36px] rounded-xl border px-3 text-xs font-semibold transition tabular-nums cursor-pointer",
+                      "min-h-[48px] rounded-xl border px-3 text-xs font-semibold transition tabular-nums cursor-pointer",
                       active
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-card text-foreground hover:bg-muted",
@@ -342,7 +342,7 @@ export function PendingOrdersView({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Tìm số đơn, bàn hoặc tên món..."
               aria-label="Tìm đơn đang chờ"
-              className="h-11 w-full rounded-xl border border-border bg-background pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-12 min-h-[48px] w-full rounded-xl border border-border bg-background pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {query && (
               <button
@@ -382,7 +382,7 @@ export function PendingOrdersView({
               type="button"
               variant="outline"
               onClick={() => void activeSessions.refetch()}
-              className="min-h-[44px] rounded-xl font-bold gap-2 cursor-pointer"
+              className="min-h-[48px] rounded-xl font-bold gap-2 cursor-pointer"
             >
               <RefreshCw aria-hidden className="h-4 w-4" />
               <span>Thử lại</span>
@@ -407,7 +407,7 @@ export function PendingOrdersView({
                   setStatusFilter("all");
                   setQuery("");
                 }}
-                className="min-h-[44px] rounded-xl font-semibold cursor-pointer"
+                className="min-h-[48px] rounded-xl font-semibold cursor-pointer"
               >
                 Xóa bộ lọc
               </Button>

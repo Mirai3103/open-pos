@@ -35,13 +35,13 @@ export function PosHeader() {
             playTapChirp();
             setNavOpen(true);
           }}
-          className="h-11 w-11 rounded-xl lg:hidden"
+          className="h-11 w-11 rounded-xl pointer-coarse:h-12 pointer-coarse:w-12 lg:hidden"
           aria-label="Mở menu điều hướng"
         >
           <Menu className="h-5 w-5" />
         </Button>
 
-        <Link to="/" className="flex shrink-0 items-center gap-2.5 font-bold text-foreground">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5 font-bold text-foreground pointer-coarse:min-h-[48px]">
           <span aria-hidden="true" className="flex shrink-0">
             <BrandLogo variant="mark" className="size-9" />
           </span>
@@ -62,14 +62,14 @@ export function PosHeader() {
                 to={item.to}
                 aria-current={isActive ? "page" : undefined}
                 title={item.label}
-                className={`flex shrink-0 min-h-[44px] min-w-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                className={`flex shrink-0 min-h-[44px] min-w-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-[48px] pointer-coarse:min-w-[48px] ${
                   isActive
                     ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className={collapseTabs && !isActive ? "sr-only 2xl:not-sr-only" : undefined}>{item.label}</span>
+                <span className={collapseTabs && !isActive ? "sr-only min-[1800px]:not-sr-only" : undefined}>{item.label}</span>
               </Link>
             );
           })}

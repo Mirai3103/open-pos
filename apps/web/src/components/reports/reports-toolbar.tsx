@@ -200,7 +200,7 @@ export function ReportsToolbar({
           <div
             role="radiogroup"
             aria-label="Chế độ hiển thị báo cáo"
-            className="inline-flex h-12 min-h-[48px] items-center rounded-xl border border-border bg-muted p-1"
+            className="inline-flex h-12 min-h-[48px] items-center rounded-xl border border-border bg-muted"
           >
             <button
               type="button"
@@ -208,7 +208,7 @@ export function ReportsToolbar({
               aria-checked={activeView === "chart"}
               onClick={() => handleViewChange("chart")}
               className={cn(
-                "inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
+                "inline-flex h-12 min-h-[48px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
                 activeView === "chart"
                   ? "bg-card text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground",
@@ -223,7 +223,7 @@ export function ReportsToolbar({
               aria-checked={activeView === "table"}
               onClick={() => handleViewChange("table")}
               className={cn(
-                "inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
+                "inline-flex h-12 min-h-[48px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
                 activeView === "table"
                   ? "bg-card text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground",
