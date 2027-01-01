@@ -34,7 +34,7 @@ export function AlertsPanel({ alerts, busy, onAcknowledge }: AlertsPanelProps): 
           <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
           <div className="min-w-0 flex-1 text-xs">
             <span className="font-bold">{ALERT_KIND_LABELS[alert.kind ?? ""] ?? "Cảnh báo chuẩn bị"}</span>
-            {" — "}
+            {": "}
             <span>{`${alert.item_name} #${alert.unit_number} (Đơn #${alert.service_number})`}</span>
             {alert.reason && (
               <span className="text-muted-foreground">

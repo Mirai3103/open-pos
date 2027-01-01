@@ -296,8 +296,19 @@ export function CheckPanel({
               {`Đã xong ${progress.done}/${progress.total} món`}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
+          <div
+            role="progressbar"
+            aria-label="Tiến độ pha chế"
+            aria-valuemin={0}
+            aria-valuemax={Math.max(progress.total, 1)}
+            aria-valuenow={progress.done}
+            aria-valuetext={`Đã xong ${progress.done}/${progress.total} món`}
+            className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+          >
+            <div
+              className="h-full origin-left rounded-full bg-primary transition-transform"
+              style={{ transform: `scaleX(${percent / 100})` }}
+            />
           </div>
         </div>
       )}

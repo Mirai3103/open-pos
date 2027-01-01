@@ -38,6 +38,7 @@ import { useRetryableRequestId } from "@/lib/command";
 import { playClick, playError, playSuccess } from "@/lib/sound";
 import { cn, formatVND } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
+import { messageForError } from "@/lib/error-messages";
 import { CashCountEntrySection, useCashCountEntry } from "./cash-count-entry";
 import { CashMovementDialog } from "./cash-movement-dialog";
 
@@ -314,17 +315,16 @@ export function OpenShiftDashboardPanel({
         <section className="lg:col-span-7">
           <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs">
             <div
-              role="tablist"
+              role="group"
               aria-label="Hoạt động trong ca"
               className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/50 p-1"
             >
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeTab === "orders"}
+                aria-pressed={activeTab === "orders"}
                 onClick={() => onTabChange("orders")}
                 className={cn(
-                  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   activeTab === "orders"
                     ? "bg-card text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground",
@@ -335,11 +335,10 @@ export function OpenShiftDashboardPanel({
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeTab === "movements"}
+                aria-pressed={activeTab === "movements"}
                 onClick={() => onTabChange("movements")}
                 className={cn(
-                  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   activeTab === "movements"
                     ? "bg-card text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground",
@@ -364,7 +363,7 @@ export function OpenShiftDashboardPanel({
                   type="button"
                   variant="outline"
                   onClick={onRetryDetail}
-                  className="min-h-[40px] h-10 rounded-xl border-destructive/30 bg-card text-xs font-bold text-destructive"
+                  className="min-h-[48px] h-12 rounded-xl border-destructive/30 bg-card text-xs font-bold text-destructive"
                 >
                   <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
                   Thử lại
@@ -556,7 +555,7 @@ export function OpenShiftDashboard({ shift }: OpenShiftDashboardProps) {
       setShowReconcileDialog(false);
     } catch (err: unknown) {
       playError();
-      entry.setError(err instanceof Error ? err.message : "Lỗi bắt đầu đối soát");
+      entry.setError(messageForError(err));
     }
   };
 

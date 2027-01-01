@@ -167,7 +167,7 @@ function buildHourlySeries(
 function PaymentMethodsCard({ rows }: { rows: readonly ReportsPaymentMethodBreakdown[] }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Phương thức thanh toán</h3>
+      <h2 className="text-sm font-bold text-foreground">Phương thức thanh toán</h2>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           Chưa có giao dịch thanh toán trong kỳ.
@@ -214,7 +214,7 @@ function PaymentMethodsCard({ rows }: { rows: readonly ReportsPaymentMethodBreak
 function ServiceModesCard({ rows }: { rows: readonly ReportsServiceModeBreakdown[] }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Hình thức phục vụ</h3>
+      <h2 className="text-sm font-bold text-foreground">Hình thức phục vụ</h2>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           Chưa có đơn hàng hoàn thành trong kỳ.
@@ -264,7 +264,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
   if (days.length === 0) {
     return (
       <section className="space-y-2 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-        <h3 className="text-sm font-bold text-foreground">Chi tiết theo ngày</h3>
+        <h2 className="text-sm font-bold text-foreground">Chi tiết theo ngày</h2>
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           Chưa có dữ liệu theo ngày trong khoảng thời gian này.
         </p>
@@ -294,7 +294,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
 
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Chi tiết theo ngày</h3>
+      <h2 className="text-sm font-bold text-foreground">Chi tiết theo ngày</h2>
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
@@ -390,7 +390,7 @@ function HourlyBreakdownTable({ hours }: { hours: readonly ReportsHourlyOverview
 
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Chi tiết theo giờ</h3>
+      <h2 className="text-sm font-bold text-foreground">Chi tiết theo giờ</h2>
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">

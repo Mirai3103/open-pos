@@ -36,6 +36,7 @@ export function MenuItemCard({
   return (
     <div
       role="button"
+      aria-disabled={disabled || undefined}
       tabIndex={disabled ? -1 : 0}
       onClick={handleClick}
       onKeyDown={(e) => {

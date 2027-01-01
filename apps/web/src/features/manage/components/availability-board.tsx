@@ -51,7 +51,7 @@ function EmptyPanel({ title, hint, action }: { title: string; hint: string; acti
       <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
         <Inbox className="h-6 w-6 stroke-[1.5]" />
       </div>
-      <p className="text-sm font-bold text-foreground">{title}</p>
+      <h3 className="text-sm font-bold text-foreground">{title}</h3>
       <p className="mt-1 max-w-sm text-xs text-muted-foreground">{hint}</p>
       {action}
     </div>
@@ -75,6 +75,7 @@ export function AvailabilityBoard({
   if (allCards.length === 0) {
     return (
       <section className="space-y-5">
+        <h2 className="sr-only">Danh sách món và tùy chọn</h2>
         <AvailabilityStats summary={summary} restoreCount={view.unavailableRefs.length} onRestore={onRestore} />
         <EmptyPanel title="Chưa có món nào trong thực đơn" hint="Thêm món ở mục Thực đơn & Topping để bật/tắt tại đây." />
       </section>
@@ -85,6 +86,7 @@ export function AvailabilityBoard({
 
   return (
     <section className="space-y-5">
+      <h2 className="sr-only">Danh sách món và tùy chọn</h2>
       <AvailabilityStats summary={summary} restoreCount={view.unavailableRefs.length} onRestore={onRestore} />
 
       <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-card">

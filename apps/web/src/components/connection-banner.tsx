@@ -40,19 +40,19 @@ export function ConnectionBanner(): ReactElement | null {
 
   const message =
     status === "database_down"
-      ? "Máy chủ POS đang mất kết nối cơ sở dữ liệu — trình duyệt không lưu đơn tạm. Kiểm tra máy chủ hoặc dùng phiếu giấy đánh số nếu sự cố kéo dài quá 5 phút."
-      : "Mất kết nối máy chủ POS — trình duyệt không lưu đơn tạm khi mất mạng. Kiểm tra Wi-Fi nội bộ/máy chủ, hoặc chuyển sang phiếu giấy đánh số nếu sự cố kéo dài quá 5 phút.";
+      ? "Máy chủ POS đang mất kết nối cơ sở dữ liệu: trình duyệt không lưu đơn tạm. Kiểm tra máy chủ hoặc dùng phiếu giấy đánh số nếu sự cố kéo dài quá 5 phút."
+      : "Mất kết nối máy chủ POS: trình duyệt không lưu đơn tạm khi mất mạng. Kiểm tra Wi-Fi nội bộ/máy chủ, hoặc chuyển sang phiếu giấy đánh số nếu sự cố kéo dài quá 5 phút.";
 
   return (
     <div
       role="alert"
-      className="sticky top-0 z-50 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-destructive/30 bg-destructive px-4 py-2.5 text-sm text-destructive-foreground print:hidden"
+      className="sticky top-0 z-50 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-destructive/30 bg-destructive px-4 py-2 text-sm text-destructive-foreground print:hidden sm:flex-nowrap"
     >
-      <div className="flex items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-2.5">
         <WifiOff className="h-4 w-4 shrink-0" />
         <span className="font-medium">{message}</span>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         {isDesktop && !lockedByEnv && (
           <Button size="sm" variant="secondary" onClick={openChangeDialog}>
             <Server className="mr-1.5 h-3.5 w-3.5" />

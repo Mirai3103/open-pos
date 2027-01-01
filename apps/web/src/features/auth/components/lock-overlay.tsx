@@ -74,7 +74,7 @@ export function LockOverlay() {
           <h2 id="lock-overlay-title" className="font-display text-3xl font-semibold text-foreground">Khóa phiên trạm</h2>
           <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm">
             {displayName ?? "Nhân viên"}
-            {loginCode ? ` (${loginCode})` : ""} — Nhập mã PIN để tiếp tục ca làm việc
+            {loginCode ? ` (${loginCode})` : ""}: Nhập mã PIN để tiếp tục ca làm việc
           </p>
         </div>
 
@@ -153,7 +153,7 @@ export function LockOverlay() {
         <div className="mt-4 w-full border-t border-border pt-3 text-center">
           <Button
             variant="ghost"
-            className="h-10 text-xs font-semibold text-muted-foreground hover:text-foreground"
+            className="h-12 min-h-[48px] text-xs font-semibold text-muted-foreground hover:text-foreground"
             disabled={signOut.isPending}
             onClick={() => {
               playTapChirp();

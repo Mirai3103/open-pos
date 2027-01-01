@@ -102,7 +102,7 @@ export function buildCupLabelDocuments(input: CupLabelBuildInput): PrintDocument
 
     docs.push({
       id: `cup-label-${orderKey}-${index + 1}-of-${total}-${unit.id}`,
-      title: `Tem ly ${indexText} — ${itemName}`,
+      title: `Tem ly ${indexText}: ${itemName}`,
       kind: "cup_label",
       stationName,
       cutAfter: true,

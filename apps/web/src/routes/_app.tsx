@@ -16,15 +16,24 @@ function AppLayout() {
   const state = useSessionStore((s) => s.state);
   useActivityPing();
   useChangeSignals();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   // Quản lý is a full-screen dashboard with its own navigation.
-  const inManage = useRouterState({ select: (s) => s.location.pathname === "/manage" || s.location.pathname.startsWith("/manage/") });
+  const inManage = pathname === "/manage" || pathname.startsWith("/manage/");
+  // These layouts render their own <main>; wrapping them in another would nest landmarks.
+  const inOwnMainLayout =
+    inManage ||
+    pathname === "/history" ||
+    pathname.startsWith("/history/") ||
+    pathname === "/orders" ||
+    pathname.startsWith("/orders/");
+  const ContentWrapper = inOwnMainLayout ? "div" : "main";
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
       {!inManage && <PosHeader />}
-      <main className="min-h-0 flex-1 overflow-hidden">
+      <ContentWrapper className="min-h-0 flex-1 overflow-hidden">
         <Outlet />
-      </main>
+      </ContentWrapper>
       {state === "locked" && <LockOverlay />}
       <ManagerApprovalDialog />
     </div>

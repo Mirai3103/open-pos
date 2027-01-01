@@ -194,7 +194,7 @@ function BatchQrPrintDialogBody({
               >
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <span>
-                  Đang dùng địa chỉ cục bộ (<code>localhost</code>) — hãy nhập IP mạng LAN (ví dụ{" "}
+                  Đang dùng địa chỉ cục bộ (<code>localhost</code>). Hãy nhập IP mạng LAN (ví dụ{" "}
                   <code className="font-mono font-bold">http://192.168.1.50:8080</code>) trước khi
                   in hàng loạt.
                 </span>

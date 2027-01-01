@@ -16,7 +16,7 @@ export function PendingOrdersButton({ count, readyCount, onClick }: PendingOrder
     <button
       type="button"
       onClick={onClick}
-      className="h-11 min-h-[44px] shrink-0 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground hover:bg-muted flex items-center gap-2 select-none active:scale-[0.98] transition outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="h-11 min-h-[44px] shrink-0 rounded-xl border border-border bg-card px-2 text-sm font-semibold text-foreground hover:bg-muted flex items-center gap-1.5 select-none active:scale-[0.98] transition outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2 sm:px-3 pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
     >
       <ClipboardList className="h-4 w-4" />
       <span className="sr-only min-[1366px]:not-sr-only">Đơn chờ </span>
@@ -29,7 +29,7 @@ export function PendingOrdersButton({ count, readyCount, onClick }: PendingOrder
           {readyCount}
         </span>
       )}
-      <span className="text-2xs font-normal text-muted-foreground">F4</span>
+      <span className="hidden text-2xs font-normal text-muted-foreground sm:inline">F4</span>
     </button>
   );
 }
@@ -129,7 +129,7 @@ export function PendingOrdersDrawerHeader({
       <button
         type="button"
         onClick={onOpenFullScreen}
-        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground transition hover:bg-muted active:scale-[0.98] cursor-pointer"
+        className="inline-flex h-12 min-h-[48px] shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground transition hover:bg-muted active:scale-[0.98] cursor-pointer"
       >
         <Maximize2 aria-hidden className="h-3.5 w-3.5" />
         <span>Xem toàn màn hình</span>

@@ -8,6 +8,15 @@ import { OpenShiftDashboard } from "./open-shift-dashboard";
 import { ClosingReconciliationView } from "./closing-reconciliation-view";
 import { Button } from "@/components/ui/button";
 import { narrowShift } from "@/features/shift/lib/shift-reconciliation";
+import { messageForError } from "@/lib/error-messages";
+import { ApiError } from "@/lib/unwrap";
+
+function loadErrorMessage(error: unknown): string {
+  if (!error) return "Đã xảy ra lỗi kết nối";
+  if (error instanceof ApiError) return messageForError(error);
+  if (error instanceof Error && error.message) return error.message;
+  return "Đã xảy ra lỗi kết nối";
+}
 
 export function ShiftView() {
   const { data: rawShift, isLoading, isError, error, refetch } = useCurrentShift();
@@ -34,9 +43,9 @@ export function ShiftView() {
         </div>
         <div className="space-y-1">
           <h1 className="text-base font-bold text-foreground">Không thể tải thông tin ca</h1>
-          <p className="text-xs text-muted-foreground">{(error as { message?: string } | null)?.message || "Đã xảy ra lỗi kết nối"}</p>
+          <p className="text-xs text-muted-foreground">{loadErrorMessage(error)}</p>
         </div>
-        <Button type="button" variant="outline" onClick={() => refetch()} className="rounded-xl h-10">
+        <Button type="button" variant="outline" onClick={() => refetch()} className="rounded-xl h-12 min-h-[48px]">
           <RefreshCw className="w-4 h-4 mr-2" />
           Thử lại
         </Button>
@@ -67,7 +76,7 @@ export function ShiftView() {
               size="icon"
               aria-label="Đóng thông báo"
               onClick={() => setLastClosedShiftId(null)}
-              className="h-10 w-10 rounded-xl text-success hover:bg-success/10 hover:text-success"
+              className="h-12 w-12 min-h-[48px] min-w-[48px] rounded-xl text-success hover:bg-success/10 hover:text-success"
             >
               <X aria-hidden className="h-4 w-4" />
             </Button>

@@ -333,7 +333,7 @@ describe("DineInPanel", () => {
         />,
       );
       expect(onHtml).toContain("In lại phiếu bếp");
-      expect(onHtml).toContain("Chọn quầy — In lại phiếu bếp");
+      expect(onHtml).toContain("Chọn quầy: In lại phiếu bếp");
       expect(onHtml).toContain("In lại tem");
       expect(onHtml).toContain("Hủy món");
       expect(onHtml).toContain("#1");

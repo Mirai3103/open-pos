@@ -57,7 +57,7 @@ export function CancellableUnitsList({
             <button
               type="button"
               onClick={() => onRequestCancelUnit(unit)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-destructive/30 px-2.5 text-2xs font-semibold text-destructive hover:bg-destructive-soft transition shrink-0 cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-destructive/30 px-2.5 text-2xs font-semibold text-destructive hover:bg-destructive-soft transition shrink-0 cursor-pointer pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
             >
               <XCircle aria-hidden className="h-3.5 w-3.5" />
               <span>Hủy món</span>

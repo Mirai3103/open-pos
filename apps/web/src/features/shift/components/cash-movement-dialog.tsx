@@ -137,7 +137,7 @@ export function CashMovementDialog({
             type="button"
             aria-pressed={method === "PAY_IN"}
             onClick={() => setMethod("PAY_IN")}
-            className={`min-h-10 h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+            className={`min-h-12 h-12 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
               method === "PAY_IN" ? "bg-selected text-selected-foreground shadow-xs" : "text-muted-foreground"
             }`}
           >
@@ -148,7 +148,7 @@ export function CashMovementDialog({
             type="button"
             aria-pressed={method === "PAY_OUT"}
             onClick={() => setMethod("PAY_OUT")}
-            className={`min-h-10 h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+            className={`min-h-12 h-12 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
               method === "PAY_OUT" ? "bg-selected text-selected-foreground shadow-xs" : "text-muted-foreground"
             }`}
           >
@@ -174,7 +174,7 @@ export function CashMovementDialog({
                 key={quick}
                 type="button"
                 onClick={() => setAmount(quick.toString())}
-                className="px-2 py-1 rounded-md text-2xs font-mono font-medium border border-border bg-muted/40 hover:bg-muted transition"
+                className="inline-flex h-12 min-h-[48px] items-center rounded-md border border-border bg-muted/40 px-3 text-2xs font-mono font-medium transition hover:bg-muted"
               >
                 +{quick / 1000}k
               </button>
@@ -189,7 +189,7 @@ export function CashMovementDialog({
             id="cash-movement-reason"
             value={reason}
             onChange={(e) => setReason(e.target.value as ShiftRecordCashMovementCommandReason)}
-            className="w-full h-11 px-3 rounded-xl border border-input bg-background text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full h-12 min-h-[48px] px-3 rounded-xl border border-input bg-background text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {REASONS.map((r) => (
               <option key={r.value} value={r.value}>
@@ -209,6 +209,7 @@ export function CashMovementDialog({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Nhập lý do chi tiết..."
+            className="h-12 min-h-[48px]"
           />
         </div>
 

@@ -11,6 +11,7 @@ import {
   parseWholeVnd,
 } from "@/features/shift/lib/shift-reconciliation";
 import { useOpenShift } from "@/features/shift/api/use-shift";
+import { messageForError } from "@/lib/error-messages";
 import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
@@ -54,7 +55,7 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
       onClose();
     } catch (err: unknown) {
       playError();
-      setError(err instanceof Error ? err.message : "Không thể mở ca làm việc");
+      setError(messageForError(err));
     }
   };
 
@@ -89,7 +90,7 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
             variant="outline"
             size="sm"
             onClick={() => setShowCalculator(!showCalculator)}
-            className="h-11 min-h-[44px] text-xs font-medium"
+            className="h-12 min-h-[48px] text-xs font-medium"
           >
             <Calculator className="w-3.5 h-3.5 mr-1" />
             {showCalculator ? "Nhập số tiền trực tiếp" : "Bảng kê mệnh giá"}

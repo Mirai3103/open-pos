@@ -60,7 +60,7 @@ export function AuditTabPanel({
               type="button"
               aria-label="Bỏ lọc đơn"
               onClick={onClearSession}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-card hover:text-foreground"
+              className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-lg text-muted-foreground transition hover:bg-card hover:text-foreground"
             >
               ×
             </button>
@@ -101,7 +101,7 @@ export function AuditTabPanel({
               aria-pressed={active}
               onClick={() => onFiltersChange({ areas: toggleArea(filters.areas, option.area) })}
               className={cn(
-                "h-10 min-h-[40px] rounded-xl border px-3 text-xs font-semibold transition sm:text-sm",
+                "h-12 min-h-[48px] rounded-xl border px-3 text-xs font-semibold transition sm:text-sm",
                 active
                   ? "border-selected bg-selected text-selected-foreground"
                   : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",

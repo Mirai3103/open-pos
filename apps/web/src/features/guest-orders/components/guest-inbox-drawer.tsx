@@ -138,7 +138,7 @@ export function GuestInboxDrawer({
                 type="button"
                 variant="outline"
                 onClick={() => void inbox.refetch()}
-                className="min-h-[44px] rounded-xl"
+                className="min-h-[48px] rounded-xl"
               >
                 <RefreshCw className="size-4" />
                 <span>Thử lại</span>
@@ -167,7 +167,7 @@ export function GuestInboxDrawer({
                     playTapChirp();
                     onClearFilter();
                   }}
-                  className="min-h-[44px] rounded-xl font-semibold"
+                  className="min-h-[48px] rounded-xl font-semibold"
                 >
                   {`Xem tất cả bàn (${inbox.totalCount})`}
                 </Button>

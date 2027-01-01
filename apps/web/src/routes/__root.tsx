@@ -1,15 +1,17 @@
 import * as React from "react";
-import { createRootRoute, Outlet, useRouter } from "@tanstack/react-router";
+import { createRootRoute, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { queryClient } from "@/lib/query-client";
 import { hydrateSession } from "@/lib/guards";
+import { documentTitle } from "@/lib/route-title";
 import { useSessionStore } from "@/stores/use-session-store";
 import { usePreferencesStore } from "@/stores/use-preferences-store";
 import { ensureDesktopConfigLoaded, useDesktopStore } from "@/stores/use-desktop-store";
 import { DesktopServerSetup } from "@/features/desktop/components/desktop-server-setup";
 import { ChangeServerDialog } from "@/features/desktop/components/change-server-dialog";
 import { ConnectionBanner } from "@/components/connection-banner";
+import { Toaster } from "@/components/ui/sonner";
 
 export const Route = createRootRoute({
   beforeLoad: async () => {
@@ -26,11 +28,17 @@ function RootComponent() {
   const serverUrl = useDesktopStore((s) => s.serverUrl);
   const router = useRouter();
   const zoom = usePreferencesStore((s) => s.zoom);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   // Tailwind sizes in rem, so scaling the root font size scales the whole app.
   React.useEffect(() => {
     document.documentElement.style.fontSize = `${zoom}%`;
   }, [zoom]);
+
+  // Route-specific tab title for history and screen readers (WCAG 2.4.2).
+  React.useEffect(() => {
+    document.title = documentTitle(pathname);
+  }, [pathname]);
 
   React.useEffect(() => {
     // Wait until a Desktop client has a configured server before routing
@@ -59,6 +67,7 @@ function RootComponent() {
             </div>
           </div>
         )}
+        <Toaster />
       </QueryClientProvider>
     </ThemeProvider>
   );

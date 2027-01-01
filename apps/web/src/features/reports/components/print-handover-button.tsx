@@ -75,8 +75,8 @@ export function PrintHandoverButton({
         role="group"
         aria-label="Khổ giấy phiếu kết ca"
         className={cn(
-          "inline-flex items-center rounded-xl border border-border bg-muted p-1",
-          compact ? "h-10" : "h-12 min-h-[48px]",
+          "inline-flex items-center rounded-xl border border-border bg-muted",
+          "h-12 min-h-[48px]",
         )}
       >
         {PAPER_OPTIONS.map((option) => {
@@ -89,7 +89,7 @@ export function PrintHandoverButton({
               onClick={() => setHandoverPaper(option.value)}
               disabled={isPrinting}
               className={cn(
-                "inline-flex h-full items-center justify-center rounded-lg px-3 text-xs font-bold transition outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                "inline-flex h-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl px-3 text-xs font-bold transition outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 active
                   ? "bg-card text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground",
@@ -108,7 +108,7 @@ export function PrintHandoverButton({
         disabled={!shiftId || isPrinting}
         className={cn(
           "rounded-xl font-bold",
-          compact ? "h-10 px-3 text-xs" : "h-12 min-h-[48px] px-4 text-xs sm:text-sm",
+          compact ? "h-12 min-h-[48px] px-3 text-xs" : "h-12 min-h-[48px] px-4 text-xs sm:text-sm",
         )}
       >
         {isPrinting ? (

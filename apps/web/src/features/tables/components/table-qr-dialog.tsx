@@ -207,7 +207,7 @@ function TableQrDialogBody({
                   id="table-qr-dialog-title"
                   className="truncate text-base font-bold text-foreground"
                 >
-                  {`Mã QR gọi món — ${tableName}`}
+                  {`Mã QR gọi món: ${tableName}`}
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   In thẻ đặt bàn hoặc tải ảnh PNG cho khách tự gọi món
@@ -257,7 +257,7 @@ function TableQrDialogBody({
                 >
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                   <span>
-                    Đang dùng địa chỉ cục bộ (<code>localhost</code>) — điện thoại khách trên Wi-Fi
+                    Đang dùng địa chỉ cục bộ (<code>localhost</code>). Điện thoại khách trên Wi-Fi
                     sẽ không mở được. Nhập IP mạng LAN của máy chủ (ví dụ{" "}
                     <code className="font-mono font-bold">http://192.168.1.50:8080</code>).
                   </span>
@@ -378,7 +378,7 @@ function TableQrDialogBody({
                   setRotateError(null);
                   setConfirmRotateOpen(true);
                 }}
-                className="h-11 min-h-[44px] rounded-xl border-destructive/35 text-xs font-bold text-destructive hover:bg-destructive-soft hover:text-destructive"
+                className="h-12 min-h-[48px] rounded-xl border-destructive/35 text-xs font-bold text-destructive hover:bg-destructive-soft hover:text-destructive"
               >
                 <RotateCcw className="mr-1.5 size-4" />
                 Đổi mã QR mới

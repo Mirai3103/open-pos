@@ -27,7 +27,7 @@ export interface StockToolbarProps {
 export function StockToolbar({ query, kind, showRetired, onQuery, onKind, onShowRetired }: StockToolbarProps): ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <label className="flex h-12 min-h-[48px] flex-1 items-center gap-2 rounded-xl border border-input bg-card px-3">
+      <label className="flex h-12 min-h-[48px] flex-1 items-center gap-2 rounded-xl border border-input bg-card px-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
         <Search className="h-4 w-4 text-muted-foreground" />
         <input
           aria-label="Tìm nguyên liệu"

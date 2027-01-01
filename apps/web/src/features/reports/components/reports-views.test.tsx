@@ -495,7 +495,7 @@ describe("ShiftsPanel", () => {
       />,
     );
     expect(chartHtml).toContain(
-      "Hiển thị 30 ca gần nhất — chuyển sang Bảng để xem toàn bộ 32 ca.",
+      "Hiển thị 30 ca gần nhất. Chuyển sang Bảng để xem toàn bộ 32 ca.",
     );
 
     const tableHtml = renderToStaticMarkup(

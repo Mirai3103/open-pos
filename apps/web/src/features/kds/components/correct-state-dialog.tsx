@@ -120,7 +120,7 @@ function CorrectStateDialogForm({
               Hoàn tác thao tác
             </h2>
             <p className="text-xs text-muted-foreground">
-              {unit.itemName} #{unit.unitNumber} — cần Quản lý duyệt
+              {unit.itemName} #{unit.unitNumber} (cần Quản lý duyệt)
             </p>
           </div>
           <button

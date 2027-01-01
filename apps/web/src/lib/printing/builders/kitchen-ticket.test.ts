@@ -572,6 +572,7 @@ describe("buildSampleKitchenTicketDocuments", () => {
     expect(sampleHtml.indexOf("PHIẾU BẾP")).toBeGreaterThan(-1);
     expect(sampleHtml.indexOf("BÀN 05 · #12")).toBeGreaterThan(sampleHtml.indexOf("PHIẾU BẾP"));
     expect(sampleHtml).not.toContain("Open POS — In thử");
+    expect(sampleHtml).not.toContain("Open POS - In thử");
 
     const combinedDocs = buildSampleKitchenTicketDocuments(false, "58mm");
     expect(combinedDocs).toHaveLength(1);

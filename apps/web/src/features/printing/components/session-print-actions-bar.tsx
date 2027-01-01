@@ -42,7 +42,7 @@ export function SessionPrintActionsBar({
   if (!showOperational && !actions.preCheck && !actions.receipt) return null;
 
   const buttonClass =
-    "inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground transition hover:bg-muted cursor-pointer";
+    "inline-flex h-12 min-h-[48px] items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground transition hover:bg-muted cursor-pointer";
   const label =
     receiptLabel ??
     (receiptPrinted === false ? "In phiếu thanh toán" : "In lại phiếu thanh toán");

@@ -166,6 +166,7 @@ export function DineInPanel(props: DineInPanelProps) {
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${className ?? ""}`}>
+      <h2 className="sr-only">Đơn hiện tại</h2>
       <DineInHeader
         session={session}
         mode={props.mode}
@@ -197,7 +198,7 @@ export function DineInPanel(props: DineInPanelProps) {
                 type="button"
                 onClick={() => props.onRequestCancel?.("draft")}
                 disabled={!props.isShiftOpen}
-                className="h-10 min-h-[40px] px-2.5 rounded-xl text-xs font-semibold text-destructive hover:bg-destructive-soft disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                className="h-10 min-h-[40px] px-2.5 rounded-xl text-xs font-semibold text-destructive hover:bg-destructive-soft disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 pointer-coarse:h-12 pointer-coarse:min-h-[48px]"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>Hủy đơn</span>

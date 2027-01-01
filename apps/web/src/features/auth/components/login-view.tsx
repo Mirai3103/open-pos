@@ -67,32 +67,32 @@ export function LoginView() {
   const slotCount = Math.max(4, pin.length);
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-background font-sans select-none">
+    <div className="flex min-h-full w-full flex-col bg-background font-sans select-none">
       {/* Top Bar matching auth.html */}
       <AuthHeader stationSubtitle="Đăng nhập PIN" />
 
       {/* Main Container */}
-      <main className="flex flex-1 items-center justify-center px-3 py-2 sm:px-5 sm:py-3 md:px-8">
+      <main className="flex flex-1 items-center justify-center px-3 py-2 sm:px-5 sm:py-3 md:px-8 [@media(max-height:660px)]:py-0">
         <div
           id="auth-card"
-          className="relative flex w-full max-w-md flex-col items-center overflow-hidden rounded-3xl border border-border bg-card p-3 shadow-xl transition-all duration-300 sm:max-w-lg sm:p-4"
+          className="relative flex w-full max-w-md flex-col items-center overflow-hidden rounded-3xl border border-border bg-card p-3 shadow-xl transition-all duration-300 sm:max-w-lg sm:p-4 [@media(max-height:660px)]:p-2"
         >
           {/* Top Accent Bar */}
           <div className="absolute inset-x-0 top-0 h-1.5 bg-primary" />
 
           {/* Standard Auth Header */}
-          <div className="mb-2 flex flex-col items-center text-center">
+          <div className="mb-2 flex flex-col items-center text-center [@media(max-height:660px)]:mb-0">
             <span aria-hidden="true" className="flex shrink-0 [@media(max-height:860px)]:hidden">
               <BrandLogo variant="full" className="mb-2 size-20" />
             </span>
             <h1 className="sr-only" id="auth-title">{storeName}</h1>
-            <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm" id="auth-subtitle">
+            <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm [@media(max-height:660px)]:hidden" id="auth-subtitle">
               Đăng nhập ca làm việc hoặc mở khóa phiên trạm
             </p>
           </div>
 
           {/* Staff Login Code input */}
-          <div className="mb-2 w-full max-w-[340px] sm:max-w-[360px]">
+          <div className="mb-2 w-full max-w-[340px] sm:max-w-[360px] [@media(max-height:660px)]:mb-1">
             <div className="mb-1.5 flex items-center justify-between px-1">
               <label htmlFor="login-code" className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">
                 Mã nhân viên:
@@ -111,7 +111,7 @@ export function LoginView() {
           </div>
 
           {/* PIN Display: Masked Slots with pop-in & shake */}
-          <div className="mb-2 flex w-full flex-col items-center">
+          <div className="mb-2 flex w-full flex-col items-center [@media(max-height:660px)]:mb-0">
             <div
               role="group"
               aria-label={`Đã nhập ${pin.length} trên 8 chữ số PIN`}
@@ -151,7 +151,7 @@ export function LoginView() {
             </div>
 
             {/* Feedback & Status Message */}
-            <div role="status" aria-live="polite" className="mt-1.5 flex h-5 items-center justify-center text-center font-mono text-xs font-medium">
+            <div role="status" aria-live="polite" className="mt-1.5 flex h-5 items-center justify-center text-center font-mono text-xs font-medium [@media(max-height:660px)]:mt-0.5 [@media(max-height:660px)]:h-4">
               {signIn.isPending ? (
                 <span className="font-semibold text-primary">
                   Đang xác thực thông tin...
@@ -176,7 +176,7 @@ export function LoginView() {
             type="button"
             disabled={!canSubmit}
             onClick={submit}
-            className="mt-2 h-12 w-full max-w-[340px] rounded-xl bg-primary font-sans text-base font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:max-w-[360px]"
+            className="mt-2 h-12 w-full max-w-[340px] rounded-xl bg-primary font-sans text-base font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:max-w-[360px] [@media(max-height:660px)]:mt-1"
           >
             {signIn.isPending ? "Đang xác thực..." : "Vào ca làm việc"}
           </Button>

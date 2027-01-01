@@ -202,7 +202,7 @@ export function TableCard({
         <button
           type="button"
           onClick={() => onOpenGuestInbox?.(table)}
-          className="flex w-full min-h-[36px] flex-wrap items-center gap-1.5 rounded-xl border border-warning/40 bg-warning-soft px-2.5 py-1.5 text-left text-2xs font-bold text-warning transition hover:bg-warning/15 active:scale-[0.99] outline-none focus-visible:ring-2 focus-visible:ring-warning"
+          className="flex w-full min-h-[48px] flex-wrap items-center gap-1.5 rounded-xl border border-warning/40 bg-warning-soft px-2.5 py-1.5 text-left text-2xs font-bold text-warning transition hover:bg-warning/15 active:scale-[0.99] outline-none focus-visible:ring-2 focus-visible:ring-warning"
         >
           <BellRing className="size-3.5 shrink-0" />
           {pendingOrders > 0 && (

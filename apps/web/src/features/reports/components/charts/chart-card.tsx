@@ -31,7 +31,7 @@ export function ChartCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex flex-col gap-0.5">
-          <h3 className="text-sm font-bold text-foreground">{title}</h3>
+          <h2 className="text-sm font-bold text-foreground">{title}</h2>
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
@@ -84,7 +84,7 @@ export function ChartMetricSwitch<T extends string>({
             aria-checked={active}
             onClick={() => onChange(opt.key)}
             className={cn(
-              "min-h-[32px] rounded-md px-2.5 text-2xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "min-h-[48px] rounded-md px-2.5 text-2xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
                 ? "bg-card text-foreground shadow-2xs"
                 : "text-muted-foreground hover:text-foreground",

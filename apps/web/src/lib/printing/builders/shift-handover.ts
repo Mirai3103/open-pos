@@ -70,7 +70,7 @@ function formatMovementReason(reason?: string, note?: string | null): string {
 function formatDiscrepancyNote(item: ReportsHandoverDiscrepancy): string {
   const reasonLabel = item.reason ? (DISCREPANCY_REASON_LABELS[item.reason] ?? item.reason) : "—";
   const trimmedNote = item.note?.trim();
-  return trimmedNote ? `${reasonLabel} — ${trimmedNote}` : reasonLabel;
+  return trimmedNote ? `${reasonLabel}: ${trimmedNote}` : reasonLabel;
 }
 
 /**

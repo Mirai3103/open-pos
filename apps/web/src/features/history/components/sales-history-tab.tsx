@@ -80,7 +80,7 @@ export function SalesHistoryPanel({
           />
         ) : null}
 
-        <label className="flex h-12 min-h-[48px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-input bg-card px-3">
+        <label className="flex h-12 min-h-[48px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-input bg-card px-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
           <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
           <input
             aria-label="Tìm mã đơn hoặc bàn"

@@ -35,7 +35,7 @@ export function ShellControls({ showShift, showPendingOrders }: { showShift: boo
             playTapChirp();
             openInboxDrawer(null);
           }}
-          className={`flex h-11 min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
+          className={`flex h-11 min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 pointer-coarse:h-12 pointer-coarse:min-h-[48px] ${
             guestInbox.totalCount > 0
               ? "border-warning/40 bg-warning-soft text-warning hover:bg-warning-soft/80 focus-visible:ring-warning"
               : "border-border bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-muted-foreground"
@@ -69,7 +69,7 @@ export function ShellControls({ showShift, showPendingOrders }: { showShift: boo
       <button
         type="button"
         onClick={toggleSound}
-        className={`flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
+        className={`flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 pointer-coarse:h-12 pointer-coarse:w-12 pointer-coarse:min-h-[48px] pointer-coarse:min-w-[48px] ${
           soundEnabled
             ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus-visible:ring-ring"
             : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus-visible:ring-muted-foreground"

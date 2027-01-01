@@ -75,7 +75,7 @@ export function PinPad({
   return (
     <div
       className={cn(
-        "grid w-full max-w-[340px] sm:max-w-[360px] grid-cols-3 gap-2 sm:gap-2.5",
+        "grid w-full max-w-[340px] sm:max-w-[360px] grid-cols-3 gap-2 sm:gap-2.5 [@media(max-height:660px)]:gap-1.5",
         className,
       )}
     >

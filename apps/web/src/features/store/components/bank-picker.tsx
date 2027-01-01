@@ -18,7 +18,7 @@ export function BankPicker({ banks, value, onChange, invalid = false }: BankPick
   const matches = filterBanks(banks, query).filter((b) => b.bin !== value);
 
   return (
-    <div className={cn("rounded-xl border bg-card", invalid ? "border-destructive" : "border-border")}>
+    <div className={cn("rounded-xl border bg-card focus-within:ring-2 focus-within:ring-ring", invalid ? "border-destructive" : "border-border focus-within:border-ring")}>
       <div className="flex items-center gap-2 border-b border-border px-3">
         <Search className="h-4 w-4 text-muted-foreground" />
         <input

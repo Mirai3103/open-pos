@@ -27,7 +27,7 @@ export type ReceiptPaperSize = "80mm" | "58mm";
 
 export const DEFAULT_RECEIPT_FOOTER = "Cảm ơn quý khách & hẹn gặp lại!";
 export const NON_FISCAL_DISCLAIMER = "Phiếu nội bộ — Không có giá trị thay thế hóa đơn GTGT";
-export const PRE_CHECK_SUBTITLE = "Chưa thanh toán — Vui lòng kiểm tra trước khi thanh toán";
+export const PRE_CHECK_SUBTITLE = "Chưa thanh toán. Vui lòng kiểm tra trước khi thanh toán";
 
 const DEFAULT_STORE_NAME = "Open POS";
 const DEFAULT_SAMPLE_STORE_NAME = "Open POS Cafe";

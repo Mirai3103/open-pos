@@ -119,7 +119,7 @@ function ReasonBreakdownSection({
 }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Phân tích theo lý do</h3>
+      <h2 className="text-sm font-bold text-foreground">Phân tích theo lý do</h2>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           Chưa có dữ liệu hao hụt theo lý do trong kỳ.
@@ -182,7 +182,7 @@ function IngredientRankingSection({
 }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Nguyên liệu hao hụt nhiều nhất</h3>
+      <h2 className="text-sm font-bold text-foreground">Nguyên liệu hao hụt nhiều nhất</h2>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           Không có nguyên liệu nào phát sinh hao hụt trong kỳ báo cáo.
@@ -256,7 +256,7 @@ function AdjustmentsLogSection({
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-foreground">Nhật ký điều chỉnh gần đây</h3>
+        <h2 className="text-sm font-bold text-foreground">Nhật ký điều chỉnh gần đây</h2>
         <span className="text-xs text-muted-foreground">
           {rows.length} dòng hiển thị
         </span>

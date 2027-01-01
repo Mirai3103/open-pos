@@ -188,7 +188,7 @@ export function ShiftsPanel({
   const { revenueRows, diffRows } = buildShiftChartData(shifts);
   const capNote =
     shifts.length > MAX_CHART_SHIFTS
-      ? `Hiển thị ${MAX_CHART_SHIFTS} ca gần nhất — chuyển sang Bảng để xem toàn bộ ${shifts.length} ca.`
+      ? `Hiển thị ${MAX_CHART_SHIFTS} ca gần nhất. Chuyển sang Bảng để xem toàn bộ ${shifts.length} ca.`
       : undefined;
   const handleShiftPointClick = onSelectShift
     ? (datum: TimeSeriesDatum) => {
@@ -353,7 +353,7 @@ export function ShiftsPanel({
       ) : (
         <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-foreground">Danh sách ca đã đóng</h3>
+            <h2 className="text-sm font-bold text-foreground">Danh sách ca đã đóng</h2>
             <span className="text-2xs text-muted-foreground">
               Nhấn vào một ca để xem đối soát chi tiết và in phiếu kết ca.
             </span>

@@ -2,6 +2,10 @@ import type { ReactElement } from "react";
 import type { SalesManualDiscountResponse } from "@/api/generated/models";
 import { formatManualDiscountSummary } from "../lib/manual-discount";
 
+/** Inline text action sized to the 44 px touch floor (48 px on coarse pointers). */
+const INLINE_ACTION =
+  "inline-flex min-h-[44px] items-center px-1 font-semibold hover:underline disabled:opacity-50 pointer-coarse:min-h-[48px]";
+
 export interface BillDiscountControlProps {
   discount: SalesManualDiscountResponse | null | undefined;
   disabled?: boolean;
@@ -30,7 +34,7 @@ export function BillDiscountControl({
               type="button"
               disabled={disabled}
               onClick={() => onEdit()}
-              className="font-semibold text-primary hover:underline disabled:opacity-50"
+              className={`${INLINE_ACTION} text-primary`}
             >
               sửa
             </button>
@@ -39,7 +43,7 @@ export function BillDiscountControl({
                 type="button"
                 disabled={disabled}
                 onClick={() => onRemove()}
-                className="font-semibold text-destructive hover:underline disabled:opacity-50"
+                className={`${INLINE_ACTION} text-destructive`}
               >
                 bỏ
               </button>
@@ -50,7 +54,7 @@ export function BillDiscountControl({
             type="button"
             disabled={disabled}
             onClick={() => onEdit()}
-            className="font-semibold text-primary hover:underline disabled:opacity-50"
+            className={`${INLINE_ACTION} text-primary`}
           >
             + Giảm giá
           </button>
@@ -87,7 +91,7 @@ export function ItemDiscountControl({
             type="button"
             disabled={disabled}
             onClick={() => onEdit()}
-            className="font-semibold text-primary hover:underline disabled:opacity-50"
+            className={`${INLINE_ACTION} text-primary`}
           >
             sửa
           </button>
@@ -96,7 +100,7 @@ export function ItemDiscountControl({
               type="button"
               disabled={disabled}
               onClick={() => onRemove()}
-              className="font-semibold text-destructive hover:underline disabled:opacity-50"
+              className={`${INLINE_ACTION} text-destructive`}
             >
               bỏ
             </button>
@@ -107,7 +111,7 @@ export function ItemDiscountControl({
           type="button"
           disabled={disabled}
           onClick={() => onEdit()}
-          className="font-semibold text-primary hover:underline disabled:opacity-50"
+          className={`${INLINE_ACTION} text-primary`}
         >
           + Giảm giá
         </button>

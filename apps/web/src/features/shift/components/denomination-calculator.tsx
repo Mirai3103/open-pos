@@ -49,23 +49,24 @@ export function DenominationCalculator({ counts, onChange }: DenominationCalcula
                   aria-label="Giảm số lượng tờ"
                   onClick={() => handleDelta(denom, -1)}
                   disabled={qty <= 0}
-                  className="w-8 h-8 rounded-lg border border-input bg-background hover:bg-muted disabled:opacity-40 flex items-center justify-center text-foreground transition active:scale-95"
+                  className="w-12 h-12 min-h-[48px] min-w-[48px] rounded-lg border border-input bg-background hover:bg-muted disabled:opacity-40 flex items-center justify-center text-foreground transition active:scale-95"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
                 <input
                   type="text"
                   inputMode="numeric"
+                  aria-label={`Số tờ mệnh giá ${formatDenomination(denom)}`}
                   value={qty === 0 ? "" : qty}
                   placeholder="0"
                   onChange={(e) => handleInput(denom, e.target.value)}
-                  className="w-12 h-8 text-center font-mono font-semibold border border-input rounded-lg bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="w-14 h-12 min-h-[48px] text-center font-mono font-semibold border border-input rounded-lg bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <button
                   type="button"
                   aria-label="Tăng số lượng tờ"
                   onClick={() => handleDelta(denom, 1)}
-                  className="w-8 h-8 rounded-lg border border-input bg-background hover:bg-muted flex items-center justify-center text-foreground transition active:scale-95"
+                  className="w-12 h-12 min-h-[48px] min-w-[48px] rounded-lg border border-input bg-background hover:bg-muted flex items-center justify-center text-foreground transition active:scale-95"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
