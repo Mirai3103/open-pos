@@ -259,6 +259,7 @@ export function PendingOrdersView({
             <Button
               type="button"
               variant="outline"
+              aria-label="Làm mới"
               onClick={() => void activeSessions.refetch()}
               className="min-h-[48px] rounded-xl font-semibold gap-1.5 cursor-pointer"
             >

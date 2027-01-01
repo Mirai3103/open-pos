@@ -58,7 +58,7 @@ export function CostingView(): ReactElement {
   return (
     <div className="space-y-6">
       <CostingSummaryBar summary={summarizeCosting(categories, groups)} />
-      <label className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-input bg-card px-3">
+      <label className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-input bg-card px-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
         <Search className="h-4 w-4 text-muted-foreground" />
         <input
           aria-label="Tìm món"

@@ -31,7 +31,7 @@ export function ChartCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex flex-col gap-0.5">
-          <h3 className="text-sm font-bold text-foreground">{title}</h3>
+          <h2 className="text-sm font-bold text-foreground">{title}</h2>
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}

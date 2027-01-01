@@ -19,7 +19,7 @@ export function StrandedDraftDiscountRow({ discount, disabled, onRemove }: Stran
           type="button"
           disabled={disabled}
           onClick={() => onRemove()}
-          className="shrink-0 font-semibold text-destructive hover:underline disabled:opacity-50"
+          className="inline-flex min-h-[44px] shrink-0 items-center px-1 font-semibold text-destructive hover:underline disabled:opacity-50 pointer-coarse:min-h-[48px]"
         >
           bỏ
         </button>

@@ -333,7 +333,7 @@ export function StockMovementPanel({
         <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-foreground">Chi tiết nhập – xuất – tồn</h3>
+            <h2 className="text-sm font-bold text-foreground">Chi tiết nhập – xuất – tồn</h2>
             <span className="text-xs text-muted-foreground">
               Hiển thị {filteredRows.length}/{totalRowCount} nguyên liệu
             </span>

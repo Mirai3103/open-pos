@@ -156,7 +156,7 @@ function IngredientPurchasingTable({
 }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Chi phí nhập theo nguyên liệu</h3>
+      <h2 className="text-sm font-bold text-foreground">Chi phí nhập theo nguyên liệu</h2>
       {ingredients.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           Chưa có dữ liệu nhập hàng theo nguyên liệu trong kỳ.
@@ -231,7 +231,7 @@ function DailyPurchasingTable({
 }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Chi phí nhập theo ngày</h3>
+      <h2 className="text-sm font-bold text-foreground">Chi phí nhập theo ngày</h2>
       {daily.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           Chưa có phiếu nhập hàng phát sinh trong kỳ này.

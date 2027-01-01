@@ -110,9 +110,9 @@ export function QueueColumn({
             <div className="w-10 h-10 rounded-xl bg-muted text-muted-foreground flex items-center justify-center">
               <EmptyIcon className="w-5 h-5" />
             </div>
-            <h4 className="text-xs font-bold text-foreground">
+            <h3 className="text-xs font-bold text-foreground">
               {filterActive ? "Không có món trong nhóm này" : config.emptyTitle}
-            </h4>
+            </h3>
             <p className="text-2xs text-muted-foreground max-w-[24ch] leading-relaxed">
               {filterActive ? "Thử chọn nhóm món khác hoặc chọn Tất cả." : config.emptySubtitle}
             </p>

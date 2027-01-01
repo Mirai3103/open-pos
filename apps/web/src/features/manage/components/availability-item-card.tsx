@@ -127,7 +127,7 @@ export function StockCard({
           <Thumbnail card={card} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <h4 className="truncate text-sm font-bold leading-snug text-foreground">{card.name}</h4>
+              <h3 className="truncate text-sm font-bold leading-snug text-foreground">{card.name}</h3>
               <span className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-3xs font-semibold text-muted-foreground">
                 {card.code}
               </span>

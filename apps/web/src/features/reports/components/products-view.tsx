@@ -65,7 +65,7 @@ function compareItems(a: ReportsProductSalesRow, b: ReportsProductSalesRow, sort
 function CategoriesSummary({ rows }: { rows: readonly ReportsCategorySalesRow[] }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Tỷ trọng theo nhóm món</h3>
+      <h2 className="text-sm font-bold text-foreground">Tỷ trọng theo nhóm món</h2>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           Chưa có dữ liệu nhóm món trong kỳ.
@@ -122,7 +122,7 @@ function CategoriesSummary({ rows }: { rows: readonly ReportsCategorySalesRow[] 
 function ModifiersTable({ rows }: { rows: readonly ReportsModifierSalesRow[] }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Topping &amp; Tùy chọn đã bán</h3>
+      <h2 className="text-sm font-bold text-foreground">Topping &amp; Tùy chọn đã bán</h2>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           Chưa có topping/tùy chọn nào được chọn trong kỳ.
@@ -357,7 +357,7 @@ export function ProductsPanel({
 
           <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
             <div className="flex flex-col gap-3 @3xl/manage:flex-row @3xl/manage:items-center @3xl/manage:justify-between">
-              <h3 className="text-sm font-bold text-foreground">Xếp hạng món bán</h3>
+              <h2 className="text-sm font-bold text-foreground">Xếp hạng món bán</h2>
               <div className="flex flex-col gap-2 @3xl/manage:flex-row @3xl/manage:items-center">
                 <div className="relative min-w-0 @3xl/manage:w-56">
                   <Search

@@ -86,7 +86,7 @@ export function PromotionsReportPanel({
               )}
 
               <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-                <h3 className="text-sm font-bold text-foreground">Chi tiết chương trình &amp; khuyến mãi</h3>
+                <h2 className="text-sm font-bold text-foreground">Chi tiết chương trình &amp; khuyến mãi</h2>
                 <div className="overflow-x-auto rounded-xl border border-border">
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
@@ -145,7 +145,7 @@ export function PromotionsReportPanel({
 
           {manualDiscounts.length > 0 && (
             <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-              <h3 className="text-sm font-bold text-foreground">Giảm tay</h3>
+              <h2 className="text-sm font-bold text-foreground">Giảm tay</h2>
               <div className="overflow-x-auto rounded-xl border border-border">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">

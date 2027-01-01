@@ -125,9 +125,9 @@ function KdsSummarySection({
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-foreground">
+        <h2 className="text-sm font-bold text-foreground">
           {kdsEnabled ? "Tốc độ pha chế (KDS)" : "Tốc độ ra món"}
-        </h3>
+        </h2>
         <span className="text-2xs text-muted-foreground">
           Hủy {kds.cancelled_units ?? 0} · Hỏng {kds.wasted_units ?? 0} · Làm lại{" "}
           {kds.remake_units ?? 0}
@@ -150,7 +150,7 @@ function KdsSummarySection({
 function ByReasonTable({ rows }: { rows: readonly ReportsLossReasonRow[] }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Thất thoát theo lý do</h3>
+      <h2 className="text-sm font-bold text-foreground">Thất thoát theo lý do</h2>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           Chưa có dữ liệu thất thoát theo lý do trong kỳ.
@@ -194,7 +194,7 @@ function ByReasonTable({ rows }: { rows: readonly ReportsLossReasonRow[] }): Rea
 function StaffActivityTable({ rows }: { rows: readonly ReportsStaffActivityRow[] }): ReactElement {
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <h3 className="text-sm font-bold text-foreground">Hoạt động nhân viên</h3>
+      <h2 className="text-sm font-bold text-foreground">Hoạt động nhân viên</h2>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           Chưa có hoạt động nhân viên trong kỳ.
@@ -259,7 +259,7 @@ function RecentIncidentsList({
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-foreground">Sự cố gần đây</h3>
+        <h2 className="text-sm font-bold text-foreground">Sự cố gần đây</h2>
         <span className="text-2xs text-muted-foreground">Tối đa 50 sự cố mới nhất trong kỳ</span>
       </div>
       {rows.length === 0 ? (

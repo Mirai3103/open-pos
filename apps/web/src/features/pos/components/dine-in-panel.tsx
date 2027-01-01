@@ -166,6 +166,7 @@ export function DineInPanel(props: DineInPanelProps) {
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${className ?? ""}`}>
+      <h2 className="sr-only">Đơn hiện tại</h2>
       <DineInHeader
         session={session}
         mode={props.mode}

@@ -24,9 +24,9 @@ export function PosHeader() {
   const collapseTabs = collapsesInactiveTabs(navItems.length);
   const controls = salesHeaderControls(capabilities, currentPath);
   return (
-    <header className="flex h-16 w-full items-center justify-between border-b border-border bg-card px-3 sm:px-4 shrink-0 select-none">
+    <header className="flex h-16 w-full shrink-0 items-center gap-1 border-b border-border bg-card px-2 select-none sm:gap-2 sm:px-4">
       {/* Brand & Navigation */}
-      <div className="flex min-w-0 items-center gap-2 sm:gap-4 lg:gap-5">
+      <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2 lg:flex-1 lg:shrink lg:gap-5">
         <Button
           type="button"
           variant="outline"
@@ -41,12 +41,17 @@ export function PosHeader() {
           <Menu className="h-5 w-5" />
         </Button>
 
-        <Link to="/" className="flex shrink-0 items-center gap-2.5 font-bold text-foreground pointer-coarse:min-h-[48px]">
+        {/* The text is hidden on phones, so the link carries its own name. */}
+        <Link
+          to="/"
+          aria-label={`${storeName} — Quầy bán hàng`}
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 font-bold text-foreground pointer-coarse:min-h-[48px] pointer-coarse:min-w-[48px] sm:gap-2.5 md:min-w-0 md:justify-start"
+        >
           <span aria-hidden="true" className="flex shrink-0">
-            <BrandLogo variant="mark" className="size-9" />
+            <BrandLogo variant="mark" className="size-8 md:size-9" />
           </span>
-          <div className="flex flex-col">
-            <span className="text-base font-bold leading-tight tracking-tight">{storeName}</span>
+          <div className="hidden flex-col md:flex">
+            <span className="max-w-[10rem] truncate text-base font-bold leading-tight tracking-tight lg:max-w-none">{storeName}</span>
             <span className="text-3xs font-medium text-muted-foreground">Quầy bán hàng</span>
           </div>
         </Link>
@@ -95,6 +100,7 @@ export function PosHeader() {
                 <Link
                   key={item.to}
                   to={item.to}
+                  aria-current={isActive ? "page" : undefined}
                   onClick={() => setNavOpen(false)}
                   className={`flex min-h-[48px] items-center gap-3 rounded-xl px-4 text-sm font-semibold transition-colors ${
                     isActive
@@ -111,8 +117,8 @@ export function PosHeader() {
         </SheetContent>
       </Sheet>
 
-      {/* Right Shell Controls */}
-      <div className="flex shrink-0 items-center gap-2">
+      {/* Right Shell Controls: the only group that may scroll, so overflow never covers the brand. */}
+      <div className="no-scrollbar -mx-1 flex min-w-0 flex-1 items-center justify-end-safe gap-1 overflow-x-auto px-1 py-1 sm:gap-2 lg:flex-none lg:shrink-0">
         <ShellControls {...controls} />
 
         <UserMenu />
